@@ -14,7 +14,7 @@ DO NOT build features against them; they will be replaced by the owner's real mo
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import Boolean, Column, DateTime, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Column, DateTime, String, Text
 
 from .database import Base
 
@@ -45,9 +45,9 @@ class Event(Base):
 
 class Document(Base):
     __tablename__ = "documents"
-    __table_args__ = (
-        UniqueConstraint("workspace_id", "file_hash", name="uq_workspace_filehash"),
-    )
+    # NOTE: no unique constraint on (workspace_id, file_hash) — the same file may
+    # legitimately be uploaded to multiple events in one workspace; the cache
+    # lookup in router_ingest handles dedup of LLM calls, not row duplication.
     id = Column(String(64), primary_key=True, default=new_uuid)
     event_id = Column(String(64), index=True, nullable=False)
     workspace_id = Column(String(64), index=True, nullable=False)
