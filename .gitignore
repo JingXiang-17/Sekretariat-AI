@@ -1,0 +1,22 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Local SQLite databases
+*.db
+*.db-wal
+*.db-shm
+
+# Node (frontend)
+node_modules/
+dist/
+
+# OS
+.DS_Store
+Thumbs.db
