@@ -19,9 +19,10 @@ The backend skeleton is built, tested, and committed:
 - **Infra** — `requirements.txt`, Railway `Dockerfile` (`--proxy-headers`), `Procfile.txt`, `.gitignore`, `.env.example`, `pytest.ini`.
 - **Tests** — 4 files under `backend/tests/` (parsers, normalisers, provenance, routes with mocked LLM). **Status: `pytest -q` → 20 passed, 1 skipped** (skip needs `fpdf` extra).
 - Committed in 7 small commits with clear messages.
+- Railway deployment.
 
 ### Not started (other tracks / later)
-- `auditor.py` (Person 2), `drafter.py` + DOCX/PDF export (Person 2), checklist config, frontend (Person 3), real anonymised fixtures (Person 4), Railway deployment.
+- `auditor.py` (Person 2), `drafter.py` + DOCX/PDF export (Person 2), checklist config, frontend (Person 3), real anonymised fixtures (Person 4).
 
 ### Open items
 - `models.py` is a **placeholder** (clearly marked) so the app boots; the models owner must replace it. Pending schema proposals: `Document.raw_llm_output` (JSON, for the cache) and indexes on `workspace_id`, `(workspace_id, file_hash)`, `event_id`.
