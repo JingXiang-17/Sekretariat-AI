@@ -89,6 +89,11 @@ async def draft_minit_llm(notes: str, metadata: dict) -> dict:
                 response_format={"type": "json_object"}, **kwargs
             )
         except Exception as exc:
+            if type(exc).__name__ in ("APIConnectionError", "AuthenticationError"):
+                raise ExtractionError(
+                    "The ILMU API could not be reached. Check connectivity and "
+                    "ILMU_API_KEY, then try again."
+                ) from exc
             logger.info("json_object rejected, retrying without it: %s", type(exc).__name__)
             resp = await client.chat.completions.create(**kwargs)
         content = resp.choices[0].message.content or "{}"

@@ -53,8 +53,8 @@ async def ensure_workspace(session: AsyncSession, workspace_id: str) -> Workspac
                 raise AppError("Could not create workspace.", "internal_error")
             return ws
         # Auto-seed one isolated sample event per new workspace (workflow doc §1)
-        session.add(Event(workspace_id=workspace_id, title="Sample Event (UM Chess Club)",
-                          status="CREATED"))
+        from .seed import seed_sample_event
+        await seed_sample_event(session, workspace_id)
         await session.commit()
     return ws
 
@@ -108,31 +108,7 @@ def _jsonable(value):
 
 
 # ---------- routes ----------
-
-@router.post("/events")
-async def create_event(
-    body: dict | None = None,
-    workspace_id: str = Depends(get_workspace_id),
-    session: AsyncSession = Depends(get_session),
-):
-    await ensure_workspace(session, workspace_id)
-    event = Event(workspace_id=workspace_id, title=(body or {}).get("title", "Untitled Event"))
-    session.add(event)
-    await session.commit()
-    return {"id": event.id, "title": event.title, "status": event.status}
-
-
-@router.get("/events")
-async def list_events(
-    workspace_id: str = Depends(get_workspace_id),
-    session: AsyncSession = Depends(get_session),
-):
-    await ensure_workspace(session, workspace_id)
-    rows = (await session.execute(
-        select(Event).where(Event.workspace_id == workspace_id)
-    )).scalars().all()
-    return {"events": [{"id": e.id, "title": e.title, "status": e.status} for e in rows]}
-
+# Event CRUD (POST/GET /events) lives in router_events.py.
 
 @router.post("/events/{event_id}/documents")
 async def upload_documents(
@@ -291,12 +267,12 @@ async def verify_event(
     )).scalars().all()
     doc_ids = [d.id for d in docs]
     if not doc_ids:
-        raise AppError("No documents uploaded for this event.", "not_found")
+        raise NotFoundError("No documents uploaded for this event.")
     rows = (await session.execute(
         select(ExtractedField).where(ExtractedField.document_id.in_(doc_ids))
     )).scalars().all()
     if not rows:
-        raise AppError("No extracted fields to verify.", "not_found")
+        raise NotFoundError("No extracted fields to verify.")
     for r in rows:  # default: mark remaining fields verified (extraction skill §6)
         r.is_verified = True
     event.status = "VERIFIED"

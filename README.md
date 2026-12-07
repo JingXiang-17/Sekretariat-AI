@@ -7,37 +7,45 @@ Web app for university club secretariats (hackathon: ILMUcode Jom Bina 2026). It
 - **Interactive API Docs:** https://sekretariat-ai-production.up.railway.app/docs
 - **Health Check:** https://sekretariat-ai-production.up.railway.app/health
 
-## Current Progress (5 Dec 2026)
+## What's built
 
-### Done — Person 1 track (ingestion, extraction, hosting)
-The backend pipeline is built, tested, live on Railway, and committed:
+### No-login workspace model
+- The frontend generates a workspace UUID in `localStorage` and sends `X-Workspace-ID` on every request.
+- Every new workspace is auto-seeded with a ready-made **UM Chess Club sample event** (Kertas Kerja + Budget Tracker, pre-extracted with full provenance) so judges can try Verify → Audit → Generate with zero setup and zero LLM calls.
+- A 12-character **recovery code** (e.g. `HWTB-NUDV-CTD7`) lets users return to their workspace from another device via `POST /api/workspaces/resolve`.
 
-- **`backend/app/config.py`** — pydantic-settings; fails fast if `ILMU_API_KEY` is missing; all env vars from AGENTS.md.
-- **`backend/app/errors.py`** — one JSON error shape everywhere (`{"error": {"code", "message"}}`) with the status-code table from the hardening skill.
-- **`backend/app/database.py`** — async engine; SQLite WAL + busy-timeout fallback; `create_all`, no migrations.
-- **`backend/app/llm.py`** — shared `AsyncOpenAI` client (timeout 60, 3 retries), `asyncio.Semaphore` concurrency limit, in-memory daily LLM-call cap.
-- **`backend/app/parsers.py`** — DOCX (body order + tables + headers/footers + headings) and PDF (1-based pages) → ordered `Chunk(c1, c2, ...)`; scanned-PDF / corrupt-file errors; `present_sections` from headings; compaction (dedupe, header/footer removal).
-- **`backend/app/normalize.py`** — RM amounts via `Decimal` (2dp); Malay/English months; day-first dates; ranges (`5–6 Dis 2026`); unparseable → `null` + warning.
-- **`backend/app/extractor.py`** — fast-model classification, one main-model extraction call at `temperature=0`, JSON-mode with fallback, one retry, and **code-side provenance verification** (unknown chunk id or non-verbatim value → `null` + warning; never fabricated).
-- **`backend/app/router_ingest.py`** — `POST /api/events`, upload (magic-byte + extension checks, SHA-256 cache, zero LLM calls on hit), `GET fields`, `PATCH field`, `POST verify`; workspace UUID isolation (404 for other workspaces).
-- **`backend/app/main.py`** — CORS, error handlers, lifespan init, `/health`.
-- **Infra** — `requirements.txt`, Railway `Dockerfile` (`--proxy-headers`), `Procfile.txt`, `.gitignore`, `.env.example`, `pytest.ini`.
-- **Tests & Live Verification** — 4 test suites under `backend/tests/` (`pytest -q` → **20 passed, 1 skipped**; skip needs optional `fpdf` extra) plus live end-to-end smoke test against `ilmu-glm-5.3-flash` (`https://api.ilmu.ai/v1`) and live Railway deployment verified.
-- Committed in 8 small commits with clear messages.
+### Workflow (as implemented in the UI)
+1. **Events** (`/events`) — dashboard with stats, search/filter, create/edit/delete, event isolation per workspace.
+2. **Documents** (`/events/:id/documents`) — drag-and-drop upload (`.docx` / text-based `.pdf`, ≤10 MB, ≤5 per batch), SHA-256 extraction cache ("Reused from cache · instant"), detected doc type, live status, document deletion, workflow stepper with locked stages.
+3. **Verify** (`/events/:id/verify`) — human-in-the-loop review: every extracted field beside its verbatim source quote, inline editing, confirm/reopen, progress counter, "Not found in document" for absent values, unsaved-changes guard. The sidebar auto-collapses here; Ctrl/Cmd + B toggles it.
+4. **Audit** (`/events/:id/audit`) — deterministic engine (pure Python, zero LLM): budget line-item sums vs declared totals, cross-document budget parity, date & venue consistency (BM-safe parsing + config aliases), UM/HEP checklist sections/fields. Severity-filtered findings with evidence snippets and suggested fixes; `.docx`/`.pdf` export.
+5. **Generate** (`/events/:id/generate/…`) — formal BM Minit Mesyuarat drafting from raw notes (zero-fabrication: missing slots render as `[TIDAK DINYATAKAN]`) and audit/paperwork export.
 
-### Not started (other tracks / later)
-- `auditor.py` (Person 2), `drafter.py` + DOCX/PDF export (Person 2), checklist config, frontend (Person 3), real anonymised fixtures (Person 4).
-
-### Open items
-- `models.py` is a **placeholder** (clearly marked) so the app boots; the models owner must replace it. Pending schema proposals: `Document.raw_llm_output` (JSON, for the cache) and non-unique indexes on `workspace_id`, `(workspace_id, file_hash)`, and `event_id` (**do not** add a unique constraint on `(workspace_id, file_hash)`, as SHA-256 caching reuses hashes across multiple events in the same workspace).
-- `POST /api/events` was added by this track (workflow doc lists it) — confirm ownership.
+### Architecture
+- **Frontend:** `frontend/` — React 19 + Vite + TypeScript, Tailwind CSS v4, Motion (animations), React Router, lucide-react. Collapsible sidebar (260/72px, localStorage `sidebar_collapsed`, Ctrl/Cmd+B, mobile Sheet drawer), custom shadcn-style primitives.
+- **Backend:** `backend/` — FastAPI + SQLModel (SQLite WAL dev / PostgreSQL prod), python-docx + pdfplumber parsers, docxtpl rendering, single JSON error shape, workspace isolation (404 for other workspaces), LLM concurrency semaphore + daily call cap.
+- **Deterministic audit:** `backend/app/audit_engine.py` + external config `backend/config/um_checklist.json` (editing the config changes audit behaviour without code changes).
 
 ## Setup
 
 ```bash
+# Backend
 cd backend
 python -m venv .venv
 .venv/Scripts/pip install -r requirements.txt   # Windows; use .venv/bin/pip elsewhere
 copy ..\.env.example .env                       # then fill in ILMU_API_KEY
-.venv/Scripts/pytest -q
-.venv/Scripts/uvicorn app.main:app --reload
+.venv/Scripts/pytest -q                         # 55 tests
+.venv/Scripts/uvicorn app.main:app --reload     # http://localhost:8000
+
+# Frontend
+cd frontend
+npm install
+npm run dev                                     # http://localhost:5173 (next free port if taken)
+```
+
+Frontend env: create `frontend/.env` with `VITE_API_BASE_URL=http://localhost:8000` (defaults to localhost:8000).
+
+## Deployment notes
+- Backend deploys via the `backend/Dockerfile` (Railway); set `ILMU_API_KEY`, and `FRONTEND_ORIGIN` to the deployed frontend URL for CORS.
+- Frontend builds with `npm run build` (dist/) — deploy to Vercel/Netlify with `VITE_API_BASE_URL` pointing at the Railway backend.
+- With no `ILMU_API_KEY` connectivity, upload/extraction and Minit drafting return a clean 503 message; the seeded sample event, verification, audit, and audit export all work without LLM access.

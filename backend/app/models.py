@@ -1,15 +1,12 @@
-"""PLACEHOLDER — real models.py is owned by the audit/models owner (Person 2 track).
+"""Database models for the five PRD §4 tables (Workspace, Event, Document,
+ExtractedField, AuditFinding).
 
-Person 1 schema proposals pending that owner's approval:
-1. `Document.raw_llm_output` (JSON, nullable) — stores validated raw LLM output
-   for the SHA-256 cache so cache hits make zero LLM calls and never copy
-   user-edited values (extraction skill §5).
-2. Indexes: workspace_id, (workspace_id, file_hash), event_id (hardening skill §8).
-
-Expected tables per PRD §4: Workspace, Event, Document, ExtractedField, AuditFinding.
-
-The tables below are minimal stand-ins so the app boots and Person 1 tests run.
-DO NOT build features against them; they will be replaced by the owner's real models.
+Notes:
+- No unique constraint on (workspace_id, file_hash): the same file may
+  legitimately be uploaded to multiple events in one workspace; the cache
+  lookup in router_ingest dedups LLM calls, not rows.
+- Document.raw_llm_output stores the validated raw extraction JSON for the
+  SHA-256 cache so hits make zero LLM calls and never copy user-edited values.
 """
 from datetime import datetime, timezone
 from uuid import uuid4
@@ -40,7 +37,12 @@ class Event(Base):
     workspace_id = Column(String(64), index=True, nullable=False)
     title = Column(String(255), default="")
     status = Column(String(16), default="CREATED")  # CREATED -> INGESTED -> VERIFIED -> ...
+    event_date = Column(String(64), nullable=True)  # free-form date text as entered by the user
+    venue = Column(String(255), nullable=True)
+    description = Column(Text, nullable=True)
+    is_sample = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), default=utcnow)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
 class Document(Base):

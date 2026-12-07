@@ -40,6 +40,11 @@ class NotFoundError(AppError):
     code = "not_found"
 
 
+class InvalidRequestError(AppError):
+    status_code = 422
+    code = "invalid_request"
+
+
 class EventNotVerifiedError(AppError):
     """Gate rule (workflow doc §2): audit/generation requires VERIFIED+."""
     status_code = 400

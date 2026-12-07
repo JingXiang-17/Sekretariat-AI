@@ -196,7 +196,7 @@ def _iso_dates_from_value(payload: dict) -> tuple[list, bool]:
             iso, _ = _iso_dates_from_value({"normalised": v})
             flat.extend(iso)
         return flat, False
-    return _iso_dates_from_value({"normalised": got.value}), False
+    return _iso_dates_from_value({"normalised": got.value})
 
 
 def _doc_date_set(doc: _Doc) -> list:

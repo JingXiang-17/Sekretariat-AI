@@ -39,7 +39,7 @@ async def _load_event_data(session: AsyncSession, workspace_id: str, event_id: s
                                Document.workspace_id == workspace_id)
     )).scalars().all()
     if not docs:
-        raise AppError("No documents uploaded for this event.", "not_found")
+        raise NotFoundError("No documents uploaded for this event.")
 
     import json
     doc_ids = [d.id for d in docs]
@@ -136,7 +136,7 @@ async def get_event_audit(
         .order_by(AuditFinding.created_at)
     )).scalars().all()
     if not rows:
-        raise AppError("No audit has been run for this event yet.", "not_found")
+        raise NotFoundError("No audit has been run for this event yet.")
 
     findings = [_finding_to_json(r) for r in rows]
     counts = {"CRITICAL_ERROR": 0, "WARNING": 0, "PASSED": 0}
@@ -167,7 +167,7 @@ async def export_event_audit(
         .order_by(AuditFinding.created_at)
     )).scalars().all()
     if not rows:
-        raise AppError("No audit has been run for this event yet.", "not_found")
+        raise NotFoundError("No audit has been run for this event yet.")
 
     findings = [_finding_to_json(r) for r in rows]
     counts = {"CRITICAL_ERROR": 0, "WARNING": 0, "PASSED": 0}

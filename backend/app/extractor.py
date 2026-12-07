@@ -161,7 +161,13 @@ async def _chat_json(system: str, user: str, model: str, max_tokens: int) -> dic
                 response_format={"type": "json_object"}, **kwargs
             )
         except Exception as exc:
-            # JSON mode may be rejected by the API — fall back (extraction skill §3)
+            # JSON mode may be rejected by the API — fall back (extraction skill §3);
+            # connection/auth failures are surfaced as llm_unavailable (503).
+            if type(exc).__name__ in ("APIConnectionError", "AuthenticationError"):
+                raise ExtractionError(
+                    "The ILMU API could not be reached. Check connectivity and "
+                    "ILMU_API_KEY, then try again."
+                ) from exc
             logger.info("json_object rejected, retrying without it: %s", type(exc).__name__)
             resp = await client.chat.completions.create(**kwargs)
         usage = getattr(resp, "usage", None)
