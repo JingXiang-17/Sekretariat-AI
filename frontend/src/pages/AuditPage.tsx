@@ -20,6 +20,7 @@ import { useWorkspace } from '../context/WorkspaceContext'
 import { StatusBadge, WorkflowStepper } from '../components/AppLayout'
 import { Button, Card, EmptyState, Input, PrimaryCTA, Spinner } from '../components/ui'
 import { Tooltip } from '../components/overlays'
+import { FixReader } from '../components/FixReader'
 import { cn } from '../lib/utils'
 import type { AuditFinding, AuditResponse, EventItem, Severity } from '../lib/types'
 
@@ -77,6 +78,7 @@ export default function AuditPage() {
   const [exporting, setExporting] = useState<'docx' | 'pdf' | null>(null)
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
   const [fixPanelOpen, setFixPanelOpen] = useState(false)
+  const [readerOpen, setReaderOpen] = useState(false)
   const [suggestions, setSuggestions] = useState<FixSuggestion[] | null>(null)
   const [suggesting, setSuggesting] = useState(false)
   const [applied, setApplied] = useState<Set<string>>(new Set())
@@ -142,10 +144,10 @@ export default function AuditPage() {
     try {
       const { suggestions } = await api.fetchFixSuggestions(workspaceId, eventId)
       setSuggestions(suggestions)
-      setFixPanelOpen(true)
-      // open the document the first suggestion lives in
-      if (suggestions.length > 0 && suggestions[0].document_id) {
-        void openDocument(suggestions[0].document_id, 0)
+      if (suggestions.length > 0) {
+        setReaderOpen(true) // fullscreen error-spotting reader
+      } else {
+        setFixPanelOpen(true) // shows the "no safe fixes" note inline
       }
     } catch (e) {
       setFixError(e instanceof Error ? e.message : 'Could not get fix suggestions.')
@@ -495,6 +497,14 @@ export default function AuditPage() {
           </div>
         </>
       )}
+      <FixReader
+        open={readerOpen}
+        onClose={() => setReaderOpen(false)}
+        eventId={eventId ?? ''}
+        suggestions={suggestions ?? []}
+        applied={applied}
+        onApply={async (sug) => { await applySuggestion(sug) }}
+      />
     </div>
   )
 }

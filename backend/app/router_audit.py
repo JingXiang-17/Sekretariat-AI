@@ -5,6 +5,7 @@ Gate rule (workflow doc §2 stage 3): audit endpoints reject events whose
 status has not reached VERIFIED. Re-runs on AUDITED/EXPORTED events replace
 the previous findings.
 """
+import json
 import logging
 from uuid import UUID
 
@@ -41,7 +42,6 @@ async def _load_event_data(session: AsyncSession, workspace_id: str, event_id: s
     if not docs:
         raise NotFoundError("No documents uploaded for this event.")
 
-    import json
     doc_ids = [d.id for d in docs]
     rows = (await session.execute(
         select(ExtractedField).where(ExtractedField.document_id.in_(doc_ids))
@@ -77,7 +77,6 @@ def _field_payload_json(field_value: str | None) -> dict:
 
 
 def _finding_to_json(row: AuditFinding) -> dict:
-    import json
     return {
         "id": row.id,
         "rule_code": row.rule_code,
@@ -254,7 +253,6 @@ async def fix_suggestions(
     if not editable:
         return {"suggestions": []}
 
-    import json as _json
     compact_fields = [
         {"field_name": e["field_name"], "raw": (e["raw"] or "")[:200],
          "location": e["location"] or "", "source_quote": e["source_quote"]}
@@ -270,7 +268,7 @@ async def fix_suggestions(
         '{"suggestions": [{"field_name": string, "current": string, '
         '"suggested": string, "reason": string}]}'
     )
-    user = _json.dumps({
+    user = json.dumps({
         "warnings": warning_msgs,
         "fields": compact_fields,
     }, ensure_ascii=False)

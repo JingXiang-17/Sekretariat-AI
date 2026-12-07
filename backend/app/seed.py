@@ -125,6 +125,22 @@ SAMPLE_DOCS = [
 ]
 
 
+def _content_chunks_for(payload: dict) -> list:
+    """Synthesise viewable chunk rows for a seeded sample document from its
+    fields + present sections, so the doc viewer can render the demo event."""
+    chunks = []
+    for i, heading in enumerate(payload.get("present_sections", []), start=1):
+        chunks.append({"id": f"c{i}", "location": f"Section: {heading}",
+                       "kind": "heading", "text": heading})
+    n = len(chunks)
+    for f in payload.get("fields", []):
+        n += 1
+        loc = f.get("location") or "Body"
+        text = f.get("quoted_snippet") or str(f.get("raw") or "")
+        chunks.append({"id": f"c{n}", "location": loc, "kind": "text", "text": text})
+    return chunks
+
+
 async def seed_sample_event(session: AsyncSession, workspace_id: str) -> Event:
     """Create the demo event with pre-extracted documents. Caller commits."""
     event = Event(
@@ -145,7 +161,7 @@ async def seed_sample_event(session: AsyncSession, workspace_id: str) -> Event:
             event_id=event.id, workspace_id=workspace_id,
             file_name=file_name, file_hash=file_hash,
             doc_type=payload["doc_type"],
-            raw_llm_output=json.dumps(payload),
+            raw_llm_output=json.dumps({**payload, 'content_chunks': _content_chunks_for(payload)}),
         )
         session.add(doc)
         await session.flush()
