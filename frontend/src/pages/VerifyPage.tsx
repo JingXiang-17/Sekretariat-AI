@@ -277,8 +277,8 @@ export default function VerifyPage() {
       </div>
 
       {/* Progress */}
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <div className="h-2 min-w-[180px] flex-1 overflow-hidden rounded-full bg-stone-200">
+      <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+        <div className="h-2 min-w-[120px] flex-1 overflow-hidden rounded-full bg-stone-200">
           <motion.div
             className="h-full rounded-full bg-emerald-500"
             animate={{ width: `${pct}%` }}
@@ -288,13 +288,13 @@ export default function VerifyPage() {
         <span className="text-sm font-medium tabular-nums text-stone-700">
           {progress.done} / {progress.total} fields verified
         </span>
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter fields…"
-            className="h-8 w-44 pl-8 text-xs"
+            className="h-8 w-full pl-8 text-xs sm:w-44 min-h-[44px] sm:min-h-8"
             aria-label="Filter fields"
           />
         </div>
@@ -377,11 +377,11 @@ export default function VerifyPage() {
       </div>
 
       {/* Confirm bar */}
-      <div className="sticky bottom-4 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+      <div className="sticky bottom-4 mt-6 flex flex-col gap-3 rounded-xl border border-stone-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
         <div className="text-xs text-stone-500">
           {progress.total - progress.done > 0 ? (
             <span className="inline-flex items-center gap-1.5">
-              <ShieldAlert className="h-3.5 w-3.5 text-amber-500" />
+              <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-500" />
               {progress.total - progress.done} field(s) not yet reviewed. Unverified fields are
               auto-accepted when you confirm — reviewing them is recommended.
             </span>
@@ -391,7 +391,7 @@ export default function VerifyPage() {
             </span>
           )}
         </div>
-        <Button variant="gold" size="lg" onClick={() => setConfirmOpen(true)} disabled={progress.total === 0}>
+        <Button variant="gold" size="lg" className="min-h-[44px] shrink-0" onClick={() => setConfirmOpen(true)} disabled={progress.total === 0}>
           Confirm Verification
         </Button>
       </div>
@@ -496,21 +496,21 @@ function FieldRow({
             <Badge tone="neutral" className="italic">Not found in document</Badge>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+        <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center" onClick={(e) => e.stopPropagation()}>
           {f.dirty ? (
-            <Button variant="gold" size="sm" onClick={onSave} disabled={f.saving}>
+            <Button variant="gold" size="sm" className="min-h-[44px] sm:min-h-8" onClick={onSave} disabled={f.saving}>
               {f.saving ? <Spinner className="h-3 w-3" /> : <Save className="h-3.5 w-3.5" />} Save
             </Button>
           ) : f.is_verified ? (
-            <Button variant="ghost" size="sm" onClick={onReopen} className="text-stone-400">
+            <Button variant="ghost" size="sm" onClick={onReopen} className="min-h-[44px] sm:min-h-8 text-stone-400">
               <RotateCcw className="h-3.5 w-3.5" /> Reopen
             </Button>
           ) : (
             <>
-              <Button variant="ghost" size="sm" onClick={onEdit}>
+              <Button variant="ghost" size="sm" className="min-h-[44px] sm:min-h-8" onClick={onEdit}>
                 <Pencil className="h-3.5 w-3.5" /> Edit
               </Button>
-              <Button variant="outline" size="sm" onClick={onConfirm} disabled={f.saving}>
+              <Button variant="outline" size="sm" className="min-h-[44px] sm:min-h-8" onClick={onConfirm} disabled={f.saving}>
                 {f.saving ? <Spinner className="h-3 w-3" /> : <Check className="h-3.5 w-3.5" />} Confirm
               </Button>
             </>

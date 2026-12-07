@@ -6,6 +6,13 @@ body,
   height: 100%;
 }
 
+/* No horizontal page overflow on small screens; wide tables scroll inside
+   their own overflow-x-auto containers instead. */
+html,
+body {
+  overflow-x: hidden;
+}
+
 body {
   background: #fafaf9;
   color: #1c1917;

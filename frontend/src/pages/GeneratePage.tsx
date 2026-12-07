@@ -153,7 +153,7 @@ export default function GeneratePage() {
               </div>
             </div>
 
-            <div className="mt-5 flex items-center justify-between gap-3">
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <p className="flex items-start gap-1.5 text-xs text-stone-400">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 Metadata you fill here overrides anything parsed from the notes.
@@ -161,6 +161,7 @@ export default function GeneratePage() {
               <Button
                 variant="gold"
                 size="lg"
+                className="min-h-[44px] shrink-0"
                 disabled={generating || notes.trim().length < 20}
                 onClick={async () => {
                   if (!eventId) return

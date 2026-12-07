@@ -193,7 +193,7 @@ export default function AuditPage() {
       </div>
 
       {/* Verdict + run/export */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
+      <div className="mt-5 flex flex-col gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
         <div className="flex items-center gap-3">
           {running ? (
             <span className="flex items-center gap-2 text-sm text-stone-600">
@@ -208,17 +208,17 @@ export default function AuditPage() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="gold" onClick={() => void run()} disabled={running}>
+          <Button variant="gold" className="min-h-[44px] sm:min-h-9" onClick={() => void run()} disabled={running}>
             {running ? <RefreshCw className="h-4 w-4 animate-spin" /> : audit ? <RefreshCw className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             {audit ? 'Re-run audit' : 'Run audit'}
           </Button>
           {audit && (
             <>
-              <Button variant="outline" onClick={() => void exportReport('docx')} disabled={exporting !== null}>
+              <Button variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => void exportReport('docx')} disabled={exporting !== null}>
                 {exporting === 'docx' ? <Spinner className="h-3.5 w-3.5" /> : <Download className="h-4 w-4" />} .docx
               </Button>
               <Tooltip label="PDF export uses BM-safe fonts" side="top">
-                <Button variant="outline" onClick={() => void exportReport('pdf')} disabled={exporting !== null}>
+                <Button variant="outline" className="min-h-[44px] sm:min-h-9" onClick={() => void exportReport('pdf')} disabled={exporting !== null}>
                   {exporting === 'pdf' ? <Spinner className="h-3.5 w-3.5" /> : <Download className="h-4 w-4" />} .pdf
                 </Button>
               </Tooltip>
@@ -239,7 +239,7 @@ export default function AuditPage() {
       ) : (
         <>
           {/* Filters */}
-          <div className="mt-6 flex items-center gap-1 rounded-lg border border-stone-200 bg-white p-1 w-fit">
+          <div className="mt-6 flex flex-wrap items-center gap-1 rounded-lg border border-stone-200 bg-white p-1 sm:w-fit">
             {(
               [
                 ['all', `All (${audit?.findings.length ?? 0})`],
@@ -252,7 +252,7 @@ export default function AuditPage() {
                 key={key}
                 onClick={() => setFilter(key)}
                 className={cn(
-                  'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                  'rounded-md px-2.5 py-2 text-xs font-medium transition-colors',
                   filter === key ? 'bg-stone-900 text-white' : 'text-stone-500 hover:bg-stone-100',
                 )}
               >

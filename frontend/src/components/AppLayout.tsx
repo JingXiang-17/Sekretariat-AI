@@ -66,12 +66,12 @@ function SidebarNav({ collapsed, onToggle, event, onNavigate }: SidebarProps) {
           cn(
             'flex items-center gap-2.5 rounded-lg text-[13px] transition-colors',
             collapsed ? 'h-10 w-10 justify-center mx-auto' : 'px-3 h-9',
-            sub && !collapsed && 'pl-9 h-8 text-[12.5px]',
-            disabled
+            sub && !collapsed && 'pl-9 h-8 text-[12.5px]',            disabled
               ? 'text-stone-500/50 cursor-not-allowed'
               : isActive
                 ? 'bg-stone-800 text-white'
                 : 'text-stone-300 hover:bg-stone-800/60 hover:text-white',
+            !collapsed && 'min-h-[44px]',
           )
         }
       >
@@ -172,7 +172,7 @@ function SidebarNav({ collapsed, onToggle, event, onNavigate }: SidebarProps) {
       <button
         onClick={onToggle}
         className={cn(
-          'group absolute top-16 -right-3 z-20 hidden md:flex h-6 w-6 items-center justify-center',
+          'group absolute top-16 -right-3 z-20 hidden lg:flex h-6 w-6 items-center justify-center',
           'rounded-full border border-stone-300 bg-white text-stone-500 shadow-sm',
           'hover:text-stone-900 hover:border-stone-400',
         )}
@@ -273,7 +273,7 @@ export function AppLayout() {
     <div className="flex h-full">
       {/* Desktop sidebar */}
       <motion.aside
-        className="relative hidden md:block shrink-0"
+        className="relative hidden lg:block shrink-0"
         animate={{ width: collapsed ? 72 : 260 }}
         transition={{ duration: 0.2, ease: 'easeInOut' }}
       >
@@ -282,7 +282,7 @@ export function AppLayout() {
 
       {/* Mobile top bar + drawer */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-4 py-2.5 md:hidden">
+        <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-4 py-2.5 lg:hidden">
           <Button variant="ghost" size="icon" onClick={() => setMobileOpen(true)} aria-label="Open menu">
             <Menu className="h-5 w-5" />
           </Button>

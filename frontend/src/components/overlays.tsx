@@ -54,7 +54,7 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
             aria-modal="true"
             aria-label={title}
             className={cn(
-              'relative z-10 w-full rounded-xl border border-stone-200 bg-white p-6 shadow-xl',
+              'relative z-10 max-h-[calc(100vh-2rem)] w-full overflow-y-auto rounded-xl border border-stone-200 bg-white p-6 shadow-xl',
               wide ? 'max-w-xl' : 'max-w-md',
             )}
             initial={{ scale: 0.96, y: 8, opacity: 0 }}
@@ -74,7 +74,7 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
               </Button>
             </div>
             {children && <div className="mt-4">{children}</div>}
-            {footer && <div className="mt-6 flex justify-end gap-2">{footer}</div>}
+            {footer && <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>}
           </motion.div>
         </motion.div>
       )}
@@ -105,7 +105,7 @@ export function Sheet({ open, onClose, children, side = 'left', label }: SheetPr
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label={label}>
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={label}>
           <motion.div
             className="absolute inset-0 bg-stone-950/40"
             initial={{ opacity: 0 }}
