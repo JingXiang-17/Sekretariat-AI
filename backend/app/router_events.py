@@ -9,7 +9,7 @@ import json
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -158,6 +158,40 @@ async def delete_event(
 
 # ---------- documents ----------
 
+def _fix_targets_for_doc(findings, doc: Document) -> list:
+    """FixTarget dicts for the findings that point at this document."""
+    import json as _json
+
+    targets = []
+    for f in findings:
+        evidence = _json.loads(f.evidence_snippets or "null") or []
+        doc_evidence = [e for e in evidence if e.get("file_name") == doc.file_name]
+        has_match = bool(doc_evidence) or doc.file_name in (f.message or "")
+        if not has_match:
+            continue
+        values = _json.loads(f.conflicting_values or "null") or {}
+        wrong = suggested = None
+        if values.get("computed_total") is not None:
+            wrong = f"RM {values['declared_total']}" if values.get("declared_total") else None
+            suggested = f"RM {values['computed_total']}"
+        elif isinstance(values, dict) and len(values) >= 2:
+            items = list(values.items())
+            wrong, suggested = str(items[0][1]), str(items[1][1])
+        targets.append({
+            "rule_code": f.rule_code,
+            "severity": f.severity,
+            "message": f.message,
+            "suggested_fix": f.suggested_fix,
+            "document_id": doc.id,
+            "file_name": doc.file_name,
+            "evidence": doc_evidence[:3],
+            "location": doc_evidence[0].get("location") if doc_evidence else None,
+            "wrong_value": wrong,
+            "suggested_value": suggested,
+        })
+    return targets
+
+
 def _doc_json(d: Document, field_count: int, verified_count: int) -> dict:
     return {
         "id": d.id,
@@ -243,12 +277,15 @@ async def get_document_content(
 async def download_document_file(
     event_id: str,
     document_id: str,
+    annotate: bool = Query(default=True),
     workspace_id: str = Depends(get_workspace_id),
     session: AsyncSession = Depends(get_session),
 ):
     """The original uploaded file, streamed back so the browser can open or
-    download it (fix-review shows the real document)."""
+    download it. With annotate=true (default) and findings present, the served
+    copy carries highlights + fix notes at the error locations."""
     from fastapi.responses import Response
+    from .annotate import annotate_document
 
     await _get_event(session, workspace_id, event_id)
     doc = await session.get(Document, document_id)
@@ -261,12 +298,29 @@ async def download_document_file(
     if stored is None or not stored.content:
         raise NotFoundError(
             "The original file is not available (uploaded before file storage).")
+
+    content = stored.content
+    if annotate:
+        findings = (await session.execute(
+            select(AuditFinding).where(
+                AuditFinding.event_id == event_id,
+                AuditFinding.workspace_id == workspace_id,
+                AuditFinding.severity.in_(["CRITICAL_ERROR", "WARNING"]),
+            )
+        )).scalars().all()
+        if findings:
+            targets = _fix_targets_for_doc(findings, doc)
+            try:
+                content = annotate_document(content, doc.file_name, targets)
+            except Exception:
+                logger.warning("Annotation failed; serving the original file",
+                               exc_info=True)
     media = (
         "application/pdf" if (doc.file_name or "").lower().endswith(".pdf")
         else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
     return Response(
-        content=stored.content,
+        content=content,
         media_type=media,
         headers={"Content-Disposition": f'inline; filename="{doc.file_name}"'},
     )
