@@ -19,7 +19,6 @@ import { useWorkspace } from '../context/WorkspaceContext'
 import { StatusBadge, WorkflowStepper } from '../components/AppLayout'
 import { Button, Card, EmptyState, PrimaryCTA, Spinner } from '../components/ui'
 import { Tooltip } from '../components/overlays'
-import { FixReader } from '../components/FixReader'
 import { cn } from '../lib/utils'
 import type { AuditFinding, AuditResponse, EventItem, Severity } from '../lib/types'
 
@@ -76,10 +75,7 @@ export default function AuditPage() {
   const [filter, setFilter] = useState<Severity | 'all'>('all')
   const [exporting, setExporting] = useState<'docx' | 'pdf' | null>(null)
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
-  const [readerOpen, setReaderOpen] = useState(false)
-  const [fixTargets, setFixTargets] = useState<api.FixTarget[] | null>(null)
-  const [loadingTargets, setLoadingTargets] = useState(false)
-  const [applied, setApplied] = useState<Set<string>>(new Set())
+  const [openingDoc, setOpeningDoc] = useState(false)
   const [fixError, setFixError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -131,50 +127,28 @@ export default function AuditPage() {
   }
 
   /** Ask the AI for suggested corrections to warning-level fields (#2). */
-  /** Open the error-spotting reader with every non-PASSED finding, each
-   *  carrying a deterministic suggested fix computed by the audit engine. */
-  async function openReview() {
+  /** Open the ORIGINAL document that has findings — directly, in a new tab. */
+  async function openOriginalDocument() {
     if (!eventId) return
-    setLoadingTargets(true)
+    setOpeningDoc(true)
     setFixError(null)
     try {
       const { targets } = await api.fetchFixTargets(workspaceId, eventId)
-      setFixTargets(targets)
-      setReaderOpen(true)
-    } catch (e) {
-      setFixError(e instanceof Error ? e.message : 'Could not load fixes.')
-    } finally {
-      setLoadingTargets(false)
-    }
-  }
-
-  /** Apply a fix: patch the matching extracted field (the declared total row
-   *  for budget sums, else the first field carrying the wrong value). */
-  async function applyFix(t: api.FixTarget, value: string) {
-    if (!eventId || !value.trim()) return
-    setFixError(null)
-    try {
-      const { fields } = await api.getFields(workspaceId, eventId)
-      const inDoc = fields.filter((f) => f.document_id === t.document_id)
-      const match =
-        inDoc.find((f) => f.field_name.startsWith('budget_total')) ??
-        inDoc.find((f) => t.wrong_value && (f.field_value.raw ?? '').includes(t.wrong_value)) ??
-        inDoc.find((f) =>
-          (t.evidence ?? []).some(
-            (ev) => ev.quoted_snippet && (f.source_quote ?? '').includes(ev.quoted_snippet.slice(0, 30)),
-          ),
-        ) ??
-        inDoc.find((f) => t.location && (f.location ?? '').includes(t.location))
-      if (!match) {
-        setFixError(
-          `No editable field found for ${t.rule_code} — edit it by hand in Verify, then re-run.`,
-        )
+      const first = targets.find((t) => t.document_id)
+      if (!first) {
+        setFixError('No documents with findings to open.')
         return
       }
-      await api.patchField(workspaceId, match.id, value)
-      setApplied((a) => new Set(a).add(`${t.rule_code}:${t.document_id}:${t.wrong_value ?? t.location}`))
+      const ok = await api.openDocumentFile(workspaceId, eventId, first.document_id)
+      if (!ok) {
+        setFixError(
+          `"${first.file_name}" was uploaded before file storage existed — re-upload it once, then this opens the original directly.`,
+        )
+      }
     } catch (e) {
-      setFixError(e instanceof Error ? e.message : 'Apply failed.')
+      setFixError(e instanceof Error ? e.message : 'Could not open the document.')
+    } finally {
+      setOpeningDoc(false)
     }
   }
 
@@ -297,12 +271,12 @@ export default function AuditPage() {
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
           <p className="text-sm text-stone-600">
             {counts.CRITICAL_ERROR} critical error{counts.CRITICAL_ERROR === 1 ? '' : 's'} and{' '}
-            {counts.WARNING} warning{counts.WARNING === 1 ? '' : 's'} — open the documents to see
-            each one highlighted with a suggested fix.
+            {counts.WARNING} warning{counts.WARNING === 1 ? '' : 's'} — open the flagged document to review
+            them, then fix values in Verify and re-run.
           </p>
-          <PrimaryCTA onClick={() => void openReview()} disabled={loadingTargets} className="shrink-0">
-            {loadingTargets ? <Spinner className="h-4 w-4" /> : <FileSearch className="h-4 w-4" />}
-            {loadingTargets ? 'Opening…' : 'Review in document'}
+          <PrimaryCTA onClick={() => void openOriginalDocument()} disabled={openingDoc} className="shrink-0">
+            {openingDoc ? <Spinner className="h-4 w-4" /> : <FileSearch className="h-4 w-4" />}
+            {openingDoc ? 'Opening…' : 'Open original document'}
           </PrimaryCTA>
         </div>
       )}
@@ -363,14 +337,6 @@ export default function AuditPage() {
           </div>
         </>
       )}
-      <FixReader
-        open={readerOpen}
-        onClose={() => setReaderOpen(false)}
-        eventId={eventId ?? ''}
-        targets={fixTargets ?? []}
-        applied={applied}
-        onApply={applyFix}
-      />
     </div>
   )
 }
