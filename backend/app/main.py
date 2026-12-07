@@ -16,6 +16,7 @@ from .router_events import router as events_router
 from .router_workspace import router as workspace_router
 from .router_audit import router as audit_router
 from .router_minit import router as minit_router
+from .router_paperwork import router as paperwork_router
 
 logging.basicConfig(level=logging.INFO)
 
@@ -38,6 +39,7 @@ app.include_router(events_router, prefix="/api")
 app.include_router(workspace_router, prefix="/api")
 app.include_router(audit_router, prefix="/api")
 app.include_router(minit_router, prefix="/api")
+app.include_router(paperwork_router, prefix="/api")
 
 
 @contextlib.asynccontextmanager
