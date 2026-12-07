@@ -196,18 +196,19 @@ export default function CreatePage() {
     template === 'minit'
       ? Boolean(eventId) && notes.trim().length >= 20
       : template === 'other'
-        ? Boolean(otherEventId) && (otherTemplates.length > 0 || otherData.length > 0 || notes.trim().length >= 20)
+        ? Boolean(otherEventId) && (otherData.length > 0 || notes.trim().length >= 20)
         : Boolean(eventId)
 
   const generate = useCallback(async () => {
-    if (!eventId || !template) return
+    const activeEventId = template === 'other' ? otherEventId : eventId
+    if (!activeEventId || !template) return
     setBusy(true)
     setError(null)
     try {
       if (template === 'other') {
-        await api.generateMulti(workspaceId, otherEventId!, notes.trim() || undefined)
+        await api.generateMulti(workspaceId, activeEventId, notes.trim() || undefined)
       } else if (template === 'minit') {
-        await api.generateMinit(workspaceId, eventId, {
+        await api.generateMinit(workspaceId, activeEventId, {
           raw_notes: notes.trim(),
           meeting_title: meta.title || undefined,
           meeting_date: meta.date || undefined,
@@ -216,7 +217,7 @@ export default function CreatePage() {
           chairperson: meta.chairperson || undefined,
         })
       } else {
-        await api.generatePaperwork(workspaceId, eventId)
+        await api.generatePaperwork(workspaceId, activeEventId)
       }
       goStep(3, false)
     } catch (e) {

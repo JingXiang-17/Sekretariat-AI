@@ -9,7 +9,6 @@ import {
   Menu,
   NotebookPen,
   PanelLeftClose,
-  PanelLeftOpen,
   PenLine,
   Pencil,
   ShieldCheck,
@@ -198,7 +197,8 @@ function SidebarNav({
         {item('/help', <HelpCircle className="h-4 w-4 shrink-0" />, 'Templates & Help')}
       </div>
 
-      {/* Collapse toggle */}
+      {/* Collapse: removes the sidebar entirely (Gemini-style); the floating
+          hamburger in the layout brings it back as a drawer. */}
       <button
         onClick={onToggle}
         className={cn(
@@ -206,13 +206,9 @@ function SidebarNav({
           'rounded-full border border-stone-300 bg-white text-stone-500 shadow-sm',
           'hover:text-stone-900 hover:border-stone-400',
         )}
-        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-label="Collapse sidebar"
       >
-        {collapsed ? (
-          <PanelLeftOpen className="h-3.5 w-3.5" />
-        ) : (
-          <PanelLeftClose className="h-3.5 w-3.5" />
-        )}
+        <PanelLeftClose className="h-3.5 w-3.5" />
       </button>
     </div>
   )
@@ -303,19 +299,27 @@ export function AppLayout() {
     }
   }, [workspaceId, eventId, pathname, ready])
 
+  // Gemini-style: one drawer state for every breakpoint. `collapsed` (or any
+  // mobile width) removes the sidebar completely — only the floating hamburger
+  // remains; the nav itself lives in the slide-over drawer.
+  const drawerOpen = mobileOpen
+
   return (
     <div className="flex h-full">
-      {/* Desktop sidebar */}
-      <motion.aside
-        className="relative hidden lg:block shrink-0"
-        animate={{ width: collapsed ? 72 : 260 }}
-        transition={{ duration: 0.2, ease: 'easeInOut' }}
-      >
-        <SidebarNav collapsed={collapsed} onToggle={toggle} event={event} auditActive={auditActive} createActive={createActive} />
-      </motion.aside>
+      {/* Expanded sidebar — desktop only; gone entirely when collapsed */}
+      {!collapsed && (
+        <motion.aside
+          className="relative hidden lg:block shrink-0"
+          initial={{ width: 0 }}
+          animate={{ width: 260 }}
+          transition={{ duration: 0.2, ease: 'easeInOut' }}
+        >
+          <SidebarNav collapsed={false} onToggle={toggle} event={event} auditActive={auditActive} createActive={createActive} />
+        </motion.aside>
+      )}
 
-      {/* Mobile top bar + drawer */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {/* Mobile top bar */}
         <header className="flex items-center gap-3 border-b border-stone-200 bg-white px-4 py-2.5 lg:hidden">
           <Button variant="ghost" size="icon" onClick={() => setMobileOpen(true)} aria-label="Open menu">
             <Menu className="h-5 w-5" />
@@ -328,6 +332,17 @@ export function AppLayout() {
           </div>
         </header>
 
+        {/* Floating hamburger (desktop, collapsed sidebar) */}
+        {collapsed && (
+          <button
+            onClick={() => setMobileOpen(true)}
+            className="absolute left-3 top-3 z-30 hidden h-9 w-9 items-center justify-center rounded-lg text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 lg:flex"
+            aria-label="Open menu"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        )}
+
         <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto nice-scroll">
           <div className={usePageTransition()} key={pathname}>
             <Outlet />
@@ -335,7 +350,7 @@ export function AppLayout() {
         </main>
       </div>
 
-      <Sheet open={mobileOpen} onClose={() => setMobileOpen(false)} label="Navigation">
+      <Sheet open={drawerOpen} onClose={() => setMobileOpen(false)} label="Navigation">
         <SidebarNav
           collapsed={false}
           onToggle={() => setMobileOpen(false)}

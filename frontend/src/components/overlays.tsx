@@ -105,7 +105,7 @@ export function Sheet({ open, onClose, children, side = 'left', label }: SheetPr
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={label}>
+        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={label}>
           <motion.div
             className="absolute inset-0 bg-stone-950/40"
             initial={{ opacity: 0 }}
