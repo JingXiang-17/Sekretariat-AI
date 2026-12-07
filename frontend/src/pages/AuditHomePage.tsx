@@ -4,7 +4,8 @@
  * (documents/verify/audit) unchanged.
  */
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { useDirectionalNavigate } from '../lib/navigation'
 import { motion } from 'motion/react'
 import { ChevronRight, FolderOpen, ShieldCheck } from 'lucide-react'
 import * as api from '../lib/api'
@@ -23,7 +24,7 @@ const STAGE_LABEL: Record<string, string> = {
 
 export default function AuditHomePage() {
   const { workspaceId, ready } = useWorkspace()
-  const navigate = useNavigate()
+  const { navigateTo } = useDirectionalNavigate()
   const [events, setEvents] = useState<EventItem[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -87,7 +88,7 @@ export default function AuditHomePage() {
               >
                 <Card
                   className="group cursor-pointer p-4 transition-all duration-150 hover:border-stone-400 hover:shadow-md"
-                  onClick={() => navigate(resume(e))}
+                  onClick={() => navigateTo(resume(e))}
                 >
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
@@ -117,14 +118,14 @@ export default function AuditHomePage() {
       {/* 3) One unmistakable primary action */}
       {events !== null && events.length > 0 && (
         <div className="mt-6 flex justify-end">
-          <PrimaryCTA onClick={() => navigate('/events')}>
+          <PrimaryCTA onClick={() => navigateTo('/events')}>
             <ShieldCheck className="h-4 w-4" /> Manage all events
           </PrimaryCTA>
         </div>
       )}
       {events !== null && events.length === 0 && (
         <div className="mt-6 flex justify-end">
-          <PrimaryCTA onClick={() => navigate('/events')}>
+          <PrimaryCTA onClick={() => navigateTo('/events')}>
             Create your first event
           </PrimaryCTA>
         </div>

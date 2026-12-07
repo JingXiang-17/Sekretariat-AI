@@ -77,6 +77,13 @@ export default function CreatePage() {
 
   // step 1 = pick, step 2 = fill, step 3 = download
   const [step, setStep] = useState<1 | 2 | 3>(1)
+  // step transition direction: entering a deeper step slides from the right,
+  // going back slides from the left — always opposite of the previous action
+  const [stepDir, setStepDir] = useState<'forward' | 'back'>('forward')
+  function goStep(next: 1 | 2 | 3, back: boolean) {
+    setStepDir(back ? 'back' : 'forward')
+    setStep(next)
+  }
   const [template, setTemplate] = useState<TemplateId | null>(null)
   const [events, setEvents] = useState<EventItem[] | null>(null)
   const [eventId, setEventId] = useState<string | null>(null)
@@ -104,7 +111,7 @@ export default function CreatePage() {
     setTemplate(id)
     setError(null)
     setNotice(null)
-    setStep(2)
+    goStep(2, false)
   }
 
   function chooseEvent(id: string) {
@@ -177,7 +184,7 @@ export default function CreatePage() {
       } else {
         await api.generatePaperwork(workspaceId, eventId)
       }
-      setStep(3)
+      goStep(3, false)
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Generation failed.'
       if (msg.includes('VERIFIED') || msg.includes('verified')) {
@@ -191,7 +198,7 @@ export default function CreatePage() {
   }, [eventId, template, workspaceId, notes, meta])
 
   function reset() {
-    setStep(1)
+    goStep(1, true)
     setTemplate(null)
     setEventId(null)
     setNotes('')
@@ -219,9 +226,9 @@ export default function CreatePage() {
         {step === 1 && (
           <motion.div
             key="pick"
-            initial={{ opacity: 0, x: 16 }}
+            initial={{ opacity: 0, x: stepDir === 'forward' ? 16 : -16 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
+            exit={{ opacity: 0, x: stepDir === 'forward' ? -16 : 16 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
             className="mt-6"
           >
@@ -229,7 +236,7 @@ export default function CreatePage() {
               {TEMPLATES.map((t) => (
                 <Card
                   key={t.id}
-                  className="group cursor-pointer p-5 transition-all duration-150 hover:border-amber-300 hover:shadow-md"
+                  className="group cursor-pointer p-5 transition-all duration-150 hover:border-amber-300 hover:shadow-md active:scale-[0.98] active:shadow-none"
                   onClick={() => pick(t.id)}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -258,15 +265,15 @@ export default function CreatePage() {
         {step === 2 && selected && (
           <motion.div
             key="fill"
-            initial={{ opacity: 0, x: 16 }}
+            initial={{ opacity: 0, x: stepDir === 'forward' ? 16 : -16 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
+            exit={{ opacity: 0, x: stepDir === 'forward' ? -16 : 16 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
             className="mt-6"
           >
             <button
               className="flex items-center gap-1 text-xs text-stone-500 hover:text-stone-800"
-              onClick={reset}
+              onClick={() => goStep(1, true)}
             >
               <ChevronRight className="h-3 w-3 rotate-180" /> Change template
             </button>
@@ -418,9 +425,9 @@ export default function CreatePage() {
         {step === 3 && (
           <motion.div
             key="done"
-            initial={{ opacity: 0, x: 16 }}
+            initial={{ opacity: 0, x: stepDir === 'forward' ? 16 : -16 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -16 }}
+            exit={{ opacity: 0, x: stepDir === 'forward' ? -16 : 16 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
             className="mt-6"
           >
@@ -434,7 +441,7 @@ export default function CreatePage() {
                 submission.
               </p>
               <div className="mt-5 flex flex-col items-center justify-center gap-2 sm:flex-row">
-                <Button variant="outline" onClick={() => setStep(2)}>
+                <Button variant="outline" onClick={() => goStep(2, true)}>
                   Generate another
                 </Button>
                 <PrimaryCTA onClick={reset}>

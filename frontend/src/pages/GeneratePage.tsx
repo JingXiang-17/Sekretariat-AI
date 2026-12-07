@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
+import { useDirectionalNavigate } from '../lib/navigation'
 import {
   ArrowLeft,
   ChevronRight,
@@ -26,7 +27,7 @@ Hadir: Faiz (pengerusi), Izzah (setiausaha), Wei Jian (bendahari), Aina.
 export default function GeneratePage() {
   const { eventId, kind } = useParams<{ eventId: string; kind: string }>()
   const { workspaceId, ready } = useWorkspace()
-  const navigate = useNavigate()
+  const { navigateTo } = useDirectionalNavigate()
 
   const [event, setEvent] = useState<EventItem | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -63,7 +64,7 @@ export default function GeneratePage() {
           description="Confirm the extracted fields first — generated documents use verified data."
           action={
             eventId && (
-              <Button variant="outline" onClick={() => navigate(`/events/${eventId}/verify`)}>
+              <Button variant="outline" onClick={() => navigateTo(`/events/${eventId}/verify`)}>
                 Go to Verify
               </Button>
             )
@@ -266,7 +267,7 @@ export default function GeneratePage() {
             <Button
               variant="outline"
               className="mt-4"
-              onClick={() => eventId && navigate(`/events/${eventId}/generate/minit`)}
+              onClick={() => eventId && navigateTo(`/events/${eventId}/generate/minit`)}
             >
               Draft Minit <ArrowLeft className="h-4 w-4 rotate-180" />
             </Button>
