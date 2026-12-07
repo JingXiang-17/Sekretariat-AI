@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .database import get_session
 from .errors import AppError, InvalidRequestError, NotFoundError
-from .models import AuditFinding, Document, Event, ExtractedField, Workspace
+from .models import AuditFinding, Document, DocumentFile, Event, ExtractedField, Workspace
 from .router_ingest import _get_event, get_workspace_id
 from .router_workspace import ensure_workspace_code
 
@@ -237,6 +237,39 @@ async def get_document_content(
         "content_chunks": stored.get("content_chunks", []),
         "fields": fields,
     }
+
+
+@router.get("/events/{event_id}/documents/{document_id}/file")
+async def download_document_file(
+    event_id: str,
+    document_id: str,
+    workspace_id: str = Depends(get_workspace_id),
+    session: AsyncSession = Depends(get_session),
+):
+    """The original uploaded file, streamed back so the browser can open or
+    download it (fix-review shows the real document)."""
+    from fastapi.responses import Response
+
+    await _get_event(session, workspace_id, event_id)
+    doc = await session.get(Document, document_id)
+    if doc is None or doc.event_id != event_id or doc.workspace_id != workspace_id:
+        raise NotFoundError("Document not found.")
+    stored = (await session.execute(
+        select(DocumentFile).where(DocumentFile.document_id == document_id,
+                                   DocumentFile.workspace_id == workspace_id)
+    )).scalars().first()
+    if stored is None or not stored.content:
+        raise NotFoundError(
+            "The original file is not available (uploaded before file storage).")
+    media = (
+        "application/pdf" if (doc.file_name or "").lower().endswith(".pdf")
+        else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    return Response(
+        content=stored.content,
+        media_type=media,
+        headers={"Content-Disposition": f'inline; filename="{doc.file_name}"'},
+    )
 
 
 @router.delete("/events/{event_id}/documents/{document_id}")

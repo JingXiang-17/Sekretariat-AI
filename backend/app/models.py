@@ -11,7 +11,7 @@ Notes:
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import Boolean, Column, DateTime, String, Text
+from sqlalchemy import LargeBinary, Boolean, Column, DateTime, String, Text
 
 from .database import Base
 
@@ -69,6 +69,17 @@ class ExtractedField(Base):
     source_quote = Column(Text, default="")
     location = Column(String(255), default="")
     is_verified = Column(Boolean, default=False)
+
+
+class DocumentFile(Base):
+    """Original uploaded bytes for one document, so the UI can open/download
+    the real file (fix-review needs the source). Same lifecycle as Document."""
+    __tablename__ = "document_files"
+    id = Column(String(64), primary_key=True, default=new_uuid)
+    document_id = Column(String(64), index=True, nullable=False)
+    workspace_id = Column(String(64), index=True, nullable=False)
+    content = Column(LargeBinary, nullable=False)
+    stored_at = Column(DateTime(timezone=True), default=utcnow)
 
 
 class AuditFinding(Base):

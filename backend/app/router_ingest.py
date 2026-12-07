@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .database import get_session
 from .errors import AppError, NotFoundError
 from .extractor import classify, extract
-from .models import Document, Event, ExtractedField, Workspace
+from .models import Document, DocumentFile, Event, ExtractedField, Workspace
 from .parsers import check_magic_bytes, compact, parse_docx, parse_pdf, present_sections
 
 logger = logging.getLogger(__name__)
@@ -190,6 +190,8 @@ async def upload_documents(
         session.add(doc)
         await session.flush()
         _store_fields(session, doc.id, result)
+        # Keep the original bytes so the fix-review UI can open the real file
+        session.add(DocumentFile(document_id=doc.id, workspace_id=workspace_id, content=data))
         responses.append({"document_id": doc.id, "file_name": file.filename,
                           "cached": False, "fields": len(result.fields),
                           "warnings": result.warnings})

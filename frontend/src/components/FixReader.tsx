@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, FileText, Pencil, Quote, X } from 'lucide-react'
+import { Check, ExternalLink, FileText, Pencil, Quote, X } from 'lucide-react'
 import * as api from '../lib/api'
 import { cn } from '../lib/utils'
 import { Button, Input, PrimaryCTA, Spinner } from './ui'
@@ -71,6 +71,19 @@ export function FixReader({ open, onClose, eventId, suggestions, onApply, applie
     return suggestions.filter((s) => s.document_id === docId)
   }
 
+  const [noFileWarn, setNoFileWarn] = useState<string | null>(null)
+
+  /** Open the original uploaded file (.docx/.pdf) in a new tab. */
+  async function openOriginal(docId: string, fileName: string) {
+    setNoFileWarn(null)
+    const ok = await api.openDocumentFile(workspaceId, eventId, docId)
+    if (!ok) {
+      setNoFileWarn(
+        `"${fileName}" was uploaded before file storage existed — re-upload it once to open the original here.`,
+      )
+    }
+  }
+
   const content = activeDoc ? docs[activeDoc] : null
 
   return (
@@ -103,13 +116,24 @@ export function FixReader({ open, onClose, eventId, suggestions, onApply, applie
               <div className="flex min-w-0 items-center gap-2">
                 <FileText className="h-4 w-4 shrink-0 text-stone-400" />
                 <p className="truncate text-sm font-semibold text-stone-800">
-                  Error spotting — {suggestions.length} suggestion
+                  Review suggestions — {suggestions.length} finding
                   {suggestions.length === 1 ? '' : 's'}
                 </p>
               </div>
-              <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close reader">
-                <X className="h-4 w-4" />
-              </Button>
+              <div className="flex shrink-0 items-center gap-2">
+                {content && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void openOriginal(content.document_id, content.file_name)}
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> Open original
+                  </Button>
+                )}
+                <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close reader">
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
 
             {/* Document tabs */}
@@ -132,6 +156,9 @@ export function FixReader({ open, onClose, eventId, suggestions, onApply, applie
 
             {/* Reader body — the document as a "page" */}
             <div className="nice-scroll min-h-0 flex-1 overflow-y-auto bg-stone-100 px-3 py-4 sm:px-6">
+              {noFileWarn && (
+                <p className="px-4 py-2 text-center text-xs text-amber-600">{noFileWarn}</p>
+              )}
               {loadingDoc && (
                 <div className="flex items-center justify-center gap-2 py-16 text-sm text-stone-500">
                   <Spinner /> Opening document…
@@ -165,7 +192,7 @@ export function FixReader({ open, onClose, eventId, suggestions, onApply, applie
               )}
               {!loadingDoc && !content && implicated.length === 0 && (
                 <p className="py-16 text-center text-sm text-stone-400">
-                  No documents implicated by the current suggestions.
+                  No documents are linked to the current suggestions.
                 </p>
               )}
             </div>
@@ -173,7 +200,7 @@ export function FixReader({ open, onClose, eventId, suggestions, onApply, applie
             {/* Reader footer */}
             <div className="flex shrink-0 items-center justify-between gap-3 border-t border-stone-200 bg-white px-4 py-3">
               <p className="hidden text-xs text-stone-400 sm:block">
-                Corrections apply to the verified data — re-run the audit after saving.
+                Corrections apply to your verified data — re-run the audit after saving.
               </p>
               <PrimaryCTA onClick={onClose}>Done</PrimaryCTA>
             </div>

@@ -337,3 +337,22 @@ export async function getDocumentContent(
     }),
   )
 }
+
+/** Fetch the original file (auth header required) and open it in a new tab
+ *  via a blob URL. Returns false when the file isn't stored. */
+export async function openDocumentFile(
+  workspaceId: string,
+  eventId: string,
+  documentId: string,
+): Promise<boolean> {
+  const resp = await fetch(
+    `${BASE}/api/events/${eventId}/documents/${documentId}/file`,
+    { headers: headers(workspaceId) },
+  )
+  if (!resp.ok) return false
+  const blob = await resp.blob()
+  const url = URL.createObjectURL(blob)
+  window.open(url, '_blank', 'noopener')
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  return true
+}
