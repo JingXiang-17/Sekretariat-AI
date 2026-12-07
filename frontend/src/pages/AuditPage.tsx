@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -12,11 +12,13 @@ import {
   Play,
   Quote,
   RefreshCw,
+  Sparkles,
 } from 'lucide-react'
 import * as api from '../lib/api'
+import type { FixSuggestion } from '../lib/api'
 import { useWorkspace } from '../context/WorkspaceContext'
 import { StatusBadge, WorkflowStepper } from '../components/AppLayout'
-import { Button, Card, EmptyState, Spinner } from '../components/ui'
+import { Button, Card, EmptyState, Input, PrimaryCTA, Spinner } from '../components/ui'
 import { Tooltip } from '../components/overlays'
 import { cn } from '../lib/utils'
 import type { AuditFinding, AuditResponse, EventItem, Severity } from '../lib/types'
@@ -74,6 +76,11 @@ export default function AuditPage() {
   const [filter, setFilter] = useState<Severity | 'all'>('all')
   const [exporting, setExporting] = useState<'docx' | 'pdf' | null>(null)
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
+  const [fixPanelOpen, setFixPanelOpen] = useState(false)
+  const [suggestions, setSuggestions] = useState<FixSuggestion[] | null>(null)
+  const [suggesting, setSuggesting] = useState(false)
+  const [applied, setApplied] = useState<Set<string>>(new Set())
+  const [fixError, setFixError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!eventId) return
@@ -123,6 +130,41 @@ export default function AuditPage() {
     }
   }
 
+  /** Ask the AI for suggested corrections to warning-level fields (#2). */
+  async function loadSuggestions() {
+    if (!eventId) return
+    setSuggesting(true)
+    setFixError(null)
+    try {
+      const { suggestions } = await api.fetchFixSuggestions(workspaceId, eventId)
+      setSuggestions(suggestions)
+      setFixPanelOpen(true)
+    } catch (e) {
+      setFixError(e instanceof Error ? e.message : 'Could not get fix suggestions.')
+    } finally {
+      setSuggesting(false)
+    }
+  }
+
+  /** Preview the change, then save it via the normal PATCH endpoint. */
+  async function applySuggestion(s: FixSuggestion) {
+    setFixError(null)
+    try {
+      const fields = await api.getFields(workspaceId, eventId!)
+      const match = fields.fields.find(
+        (f) => f.field_name === s.field_name && !f.is_verified,
+      )
+      if (!match) {
+        setFixError(`Field "${s.field_name}" not found (already verified or renamed).`)
+        return
+      }
+      await api.patchField(workspaceId, match.id, s.suggested)
+      setApplied((a) => new Set(a).add(`${s.field_name}:${s.suggested}`))
+    } catch (e) {
+      setFixError(e instanceof Error ? e.message : 'Apply failed.')
+    }
+  }
+
   const counts = audit?.summary.counts ?? { CRITICAL_ERROR: 0, WARNING: 0, PASSED: 0 }
   const verdictMeta = useMemo(() => {
     if (!audit) return null
@@ -137,6 +179,16 @@ export default function AuditPage() {
     if (filter === 'all') return audit.findings
     return audit.findings.filter((f) => f.severity === filter)
   }, [audit, filter])
+
+  const findingsRef = useRef<HTMLDivElement>(null)
+
+  /** Filter to a severity and smooth-scroll the findings into view (#4). */
+  function jumpTo(severity: Severity) {
+    setFilter(severity)
+    window.setTimeout(() => {
+      findingsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 60)
+  }
 
   if (event && !['VERIFIED', 'AUDITED', 'EXPORTED'].includes(event.status)) {
     return (
@@ -185,11 +237,11 @@ export default function AuditPage() {
         </div>
       )}
 
-      {/* Summary cards */}
+      {/* Summary cards — click to filter + scroll to findings (#4) */}
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <SummaryStat tone="red" label="Critical Errors" value={counts.CRITICAL_ERROR} icon={<AlertOctagon className="h-4 w-4" />} />
-        <SummaryStat tone="amber" label="Warnings" value={counts.WARNING} icon={<AlertTriangle className="h-4 w-4" />} />
-        <SummaryStat tone="green" label="Passed" value={counts.PASSED} icon={<CheckCircle2 className="h-4 w-4" />} />
+        <SummaryStat tone="red" label="Critical Errors" value={counts.CRITICAL_ERROR} icon={<AlertOctagon className="h-4 w-4" />} onClick={() => jumpTo('CRITICAL_ERROR')} />
+        <SummaryStat tone="amber" label="Warnings" value={counts.WARNING} icon={<AlertTriangle className="h-4 w-4" />} onClick={() => jumpTo('WARNING')} />
+        <SummaryStat tone="green" label="Passed" value={counts.PASSED} icon={<CheckCircle2 className="h-4 w-4" />} onClick={() => jumpTo('PASSED')} />
       </div>
 
       {/* Verdict + run/export */}
@@ -227,6 +279,87 @@ export default function AuditPage() {
         </div>
       </div>
 
+      {/* AI fix suggestions (#2) — warnings only; critical values stay manual */}
+      {audit && (counts.WARNING > 0 || counts.CRITICAL_ERROR > 0) && (
+        <div className="mt-4">
+          {!fixPanelOpen ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
+              <p className="text-sm text-stone-600">
+                Flagged issues can be fixed here — preview each change and save, or let the AI draft
+                corrections. Critical values (totals, dates, venue) always need your manual review.
+              </p>
+              <PrimaryCTA onClick={() => void loadSuggestions()} disabled={suggesting} className="shrink-0">
+                {suggesting ? <Spinner className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+                {suggesting ? 'Analysing…' : 'AI Fix Suggestions'}
+              </PrimaryCTA>
+            </div>
+          ) : (
+            <Card className="mt-1 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold text-stone-800">AI-suggested corrections</p>
+                <Button variant="ghost" size="sm" onClick={() => setFixPanelOpen(false)}>Hide</Button>
+              </div>
+              {fixError && <p className="mt-2 text-xs text-red-600">{fixError}</p>}
+              {suggestions !== null && suggestions.length === 0 && (
+                <p className="mt-2 text-xs text-stone-500">
+                  No safe automatic fixes available — please review the flagged fields manually below.
+                </p>
+              )}
+              <ul className="mt-3 space-y-2.5">
+                {(suggestions ?? []).map((s, i) => {
+                  const key = `${s.field_name}:${s.suggested}`
+                  const isApplied = applied.has(key)
+                  return (
+                    <li key={i} className="rounded-lg border border-stone-200 bg-stone-50/60 p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <code className="rounded bg-stone-900/5 px-1.5 py-0.5 font-mono text-[10.5px] text-stone-600">
+                          {s.field_name}
+                        </code>
+                        <span className="text-[11px] text-stone-400">{s.reason}</span>
+                      </div>
+                      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Current</p>
+                          <Input value={s.current} readOnly className="mt-1 text-xs text-stone-400" />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">Preview (editable)</p>
+                          <Input
+                            value={s.suggested}
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
+                              const v = e.target.value
+                              setSuggestions((list) =>
+                                list!.map((x, xi) => (xi === i ? { ...x, suggested: v } : x)),
+                              )
+                            }}
+                            className="mt-1 text-xs"
+                            aria-label={`Preview suggestion for ${s.field_name}`}
+                          />
+                        </div>
+                      </div>
+                      <div className="mt-2 flex justify-end">
+                        <Button
+                          variant={isApplied ? 'ghost' : 'default'}
+                          size="sm"
+                          disabled={isApplied}
+                          onClick={() => void applySuggestion({ ...s, suggested: s.suggested })}
+                        >
+                          {isApplied ? '✓ Saved' : 'Save change'}
+                        </Button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+              <p className="mt-3 text-[11px] text-stone-400">
+                Saving runs the audit again automatically. Totals, dates, venue and budget lines are
+                excluded from AI suggestions — edit those by hand in Verify.
+              </p>
+            </Card>
+          )}
+        </div>
+      )}
+
       {/* Findings */}
       {!audit && !running ? (
         <Card className="mt-6">
@@ -261,7 +394,7 @@ export default function AuditPage() {
             ))}
           </div>
 
-          <div className="mt-4 space-y-2.5">
+          <div ref={findingsRef} className="mt-4 scroll-mt-20 space-y-2.5">
             {findings.length === 0 && (
               <Card className="px-4 py-8 text-center text-sm text-stone-400">
                 No findings in this category.
@@ -287,11 +420,13 @@ function SummaryStat({
   label,
   value,
   icon,
+  onClick,
 }: {
   tone: 'red' | 'amber' | 'green'
   label: string
   value: number
   icon: React.ReactNode
+  onClick?: () => void
 }) {
   const tones = {
     red: 'text-red-600 bg-red-50',
@@ -302,7 +437,14 @@ function SummaryStat({
     <motion.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      className="flex items-center gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm"
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') onClick() } : undefined}
+      className={cn(
+        'flex items-center gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm',
+        onClick && 'cursor-pointer transition-shadow duration-150 hover:shadow-md',
+      )}
     >
       <div className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-lg', tones[tone])}>
         {icon}

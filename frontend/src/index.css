@@ -43,3 +43,13 @@ body {
   background: #fef3c7;
   padding: 0 1px;
 }
+
+/* Directional page transitions (forward slides left, back slides right) */
+@keyframes slide-in-forward {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes slide-in-back {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}

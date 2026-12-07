@@ -288,3 +288,22 @@ export async function generatePaperwork(
   })
   await unwrapBlob(resp, 'kertas_kerja.docx')
 }
+
+export interface FixSuggestion {
+  field_name: string
+  current: string
+  suggested: string
+  reason: string
+}
+
+export async function fetchFixSuggestions(
+  workspaceId: string,
+  eventId: string,
+): Promise<{ suggestions: FixSuggestion[] }> {
+  return unwrap(
+    await fetch(`${BASE}/api/events/${eventId}/fix-suggestions`, {
+      method: 'POST',
+      headers: headers(workspaceId),
+    }),
+  )
+}

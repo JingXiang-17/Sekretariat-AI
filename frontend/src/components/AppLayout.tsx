@@ -15,6 +15,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { cn } from '../lib/utils'
+import { usePageTransition } from '../lib/navigation'
 import { SIDEBAR_KEY, useWorkspace } from '../context/WorkspaceContext'
 import { Sheet, Tooltip } from './overlays'
 import { Badge, Button } from './ui'
@@ -328,7 +329,9 @@ export function AppLayout() {
         </header>
 
         <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto nice-scroll">
-          <Outlet />
+          <div className={usePageTransition()} key={pathname}>
+            <Outlet />
+          </div>
         </main>
       </div>
 
@@ -359,13 +362,6 @@ export function WorkflowStepper({ eventId, status }: { eventId: string; status: 
       label: 'Audit',
       to: auditUnlocked(status) ? `/events/${eventId}/audit` : '#',
       done: idx >= 3,
-      locked: !auditUnlocked(status),
-    },
-    {
-      key: 'generate',
-      label: 'Generate',
-      to: auditUnlocked(status) ? `/events/${eventId}/generate/minit` : '#',
-      done: idx >= 4,
       locked: !auditUnlocked(status),
     },
   ]

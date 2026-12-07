@@ -4,7 +4,7 @@
  * (documents/verify/audit) unchanged.
  */
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { ChevronRight, FolderOpen, ShieldCheck } from 'lucide-react'
 import * as api from '../lib/api'
@@ -130,7 +130,11 @@ export default function AuditHomePage() {
         </div>
       )}
       <p className="mt-4 text-xs text-stone-400">
-        Want a blank template instead? Use <strong>Create</strong> in the sidebar — no audit needed.
+        Want a blank template instead?{' '}
+        <Link to="/create" className="font-medium text-amber-600 underline underline-offset-2 hover:text-amber-700">
+          Use Jana Dokumen
+        </Link>{' '}
+        — no audit needed.
       </p>
     </div>
   )

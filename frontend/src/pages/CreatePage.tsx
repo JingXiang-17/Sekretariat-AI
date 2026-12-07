@@ -21,6 +21,7 @@ import {
 import * as api from '../lib/api'
 import { useWorkspace } from '../context/WorkspaceContext'
 import { Badge, Button, Card, Input, PrimaryCTA, Spinner, Textarea } from '../components/ui'
+import { UploadDropzone } from '../components/upload'
 import { Label } from '../components/overlays'
 import { cn } from '../lib/utils'
 import type { EventItem } from '../lib/types'
@@ -117,6 +118,40 @@ export default function CreatePage() {
         date: m.date || e.event_date || '',
         venue: m.venue || e.venue || '',
       }))
+    }
+  }
+
+  /** #8: upload an existing document as the template's data source. Creates a
+   * throwaway event behind the scenes, uploads, and auto-selects it. */
+  const [uploadingTemplate, setUploadingTemplate] = useState(false)
+  async function uploadAsTemplate(files: File[]) {
+    if (files.length === 0) return
+    setUploadingTemplate(true)
+    setError(null)
+    try {
+      const name = files[0].name.replace(/\.(docx|pdf)$/i, '').slice(0, 80)
+      const created = await api.createEvent(workspaceId, {
+        title: name || 'Generated document',
+        description: `Created from template upload in Jana Dokumen (${selected?.name ?? 'template'}).`,
+      })
+      await api.uploadDocuments(workspaceId, created.id, files)
+      await api.verifyEvent(workspaceId, created.id)
+      const r = await api.listEvents(workspaceId)
+      setEvents(r.events)
+      setEventId(created.id)
+      const e = r.events.find((x) => x.id === created.id)
+      if (e) {
+        setMeta((m) => ({
+          ...m,
+          title: m.title || e.title.replace(/\s*\(Sample\)\s*$/i, ''),
+          date: m.date || e.event_date || '',
+          venue: m.venue || e.venue || '',
+        }))
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Template upload failed.')
+    } finally {
+      setUploadingTemplate(false)
     }
   }
 
@@ -267,6 +302,27 @@ export default function CreatePage() {
                     </button>
                   ))
                 )}
+              </div>
+
+              {/* #8: upload an existing document as template source */}
+              <div className="mt-3">
+                <UploadDropzone
+                  aria-label={`Upload a ${selected.name} file`}
+                  accept=".docx,.pdf"
+                  uploading={uploadingTemplate}
+                  hint={
+                    <p className="text-sm font-medium text-stone-700">
+                      Or upload your existing {selected.name} file —{' '}
+                      <span className="text-stone-900 underline decoration-stone-300 underline-offset-2">browse</span>
+                    </p>
+                  }
+                  onFiles={(files) => void uploadAsTemplate(files)}
+                />
+                <p className="mt-1 text-[11px] text-stone-400">
+                  The file&apos;s extracted fields become the data source. The system detects the
+                  document type automatically — labels like Borang 2 / Borang 8 are just output
+                  templates, any matching upload works.
+                </p>
               </div>
 
               {event && !eventVerified && selected.auditFirst && (

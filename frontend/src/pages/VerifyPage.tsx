@@ -165,6 +165,29 @@ export default function VerifyPage() {
   const selected = fields?.find((f) => f.id === selectedId) ?? null
   const hasDirty = fields?.some((f) => f.dirty) ?? false
 
+  /** Confirm every unverified field in a section in one go (batch #3). */
+  async function confirmSection(sectionKey: string, sectionFields: UiField[]) {
+    const targets = sectionFields.filter((f) => !f.is_verified && !f.dirty)
+    if (targets.length === 0) return
+    setFields((fs) => fs!.map((x) => (targets.some((t) => t.id === x.id) ? { ...x, saving: true, saveError: null } : x)))
+    const results = await Promise.allSettled(
+      targets.map((f) => api.patchField(workspaceId, f.id, f.field_value.raw ?? '')),
+    )
+    const okIds = new Set(
+      results.map((r, i) => (r.status === 'fulfilled' ? targets[i].id : null)).filter(Boolean),
+    )
+    setFields((fs) =>
+      fs!.map((x) =>
+        okIds.has(x.id)
+          ? { ...x, saving: false, is_verified: true }
+          : targets.some((t) => t.id === x.id)
+            ? { ...x, saving: false, saveError: 'Batch confirm failed — try again.' }
+            : x,
+      ),
+    )
+    void sectionKey
+  }
+
   async function saveField(f: UiField) {
     if (f.dirty === false || f.editedValue === null) return
     setFields((fs) => fs!.map((x) => (x.id === f.id ? { ...x, saving: true, saveError: null } : x)))
@@ -328,6 +351,36 @@ export default function VerifyPage() {
                     <Badge tone={sDone === sFields.length ? 'green' : 'amber'} className="ml-1">
                       {sDone}/{sFields.length}
                     </Badge>
+                    {(() => {
+                      const unverified = sFields.filter((f) => !f.is_verified && !f.dirty).length
+                      return unverified > 0 ? (
+                        <span
+                          className="ml-auto flex shrink-0 items-center gap-1.5"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            id={`check-all-${section.key}`}
+                            className="h-4 w-4 accent-amber-500"
+                            aria-label={`Confirm all ${unverified} field(s) in ${section.label}`}
+                            onChange={(e) => {
+                              e.stopPropagation()
+                              if (e.target.checked) void confirmSection(section.key, sFields)
+                              e.target.checked = false
+                            }}
+                          />
+                          <label
+                            htmlFor={`check-all-${section.key}`}
+                            className="cursor-pointer text-[11px] text-stone-500 select-none"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            Confirm all ({unverified})
+                          </label>
+                        </span>
+                      ) : null
+                    })()}
                   </button>
                   <AnimatePresence initial={false}>
                     {open && (

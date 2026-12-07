@@ -193,3 +193,109 @@ async def export_event_audit(
         media_type=media,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.post("/events/{event_id}/fix-suggestions")
+async def fix_suggestions(
+    event_id: str,
+    workspace_id: str = Depends(get_workspace_id),
+    session: AsyncSession = Depends(get_session),
+):
+    """AI-suggested field corrections for the event's warning findings
+    (typos, date formats, minor gaps). Mandatory/critical values are excluded —
+    those always require manual review (PRD F2). Zero fields are modified;
+    the response is a suggestion list the frontend applies after user review."""
+    event = await _get_event(session, workspace_id, event_id)
+    if event.status not in AUDITABLE_STATUSES:
+        raise EventNotVerifiedError(
+            f"Event must be VERIFIED before requesting fix suggestions (current "
+            f"status: {event.status}).", "event_not_verified"
+        )
+
+    _, fields = await _load_event_data(session, workspace_id, event_id)
+    findings = (await session.execute(
+        select(AuditFinding).where(
+            AuditFinding.event_id == event_id,
+            AuditFinding.workspace_id == workspace_id,
+            AuditFinding.severity.in_(["WARNING"]),
+        )
+    )).scalars().all()
+
+    # Fields implicated by warning findings (mandatory/critical handled manually)
+    critical_fields = {"budget_total_proposed", "budget_total_approved",
+                       "budget_total_actual", "event_dates", "venue",
+                       "budget_items", "event_name"}
+    implicated: dict[str, list] = {}
+    for f in findings:
+        for ev in json.loads(f.evidence_snippets or "null") or []:
+            name = (ev.get("quoted_snippet") or "").split(" | ")[0][:40]
+            implicated[f.rule_code] = implicated.get(f.rule_code, [])
+            implicated[f.rule_code].append(ev.get("file_name"))
+
+    editable = [r for r in fields
+                if r["field_name"] not in critical_fields
+                and not r.get("is_verified", False)
+                and r.get("field_value")]
+
+    if not editable:
+        return {"suggestions": []}
+
+    import json as _json
+    compact_fields = [
+        {"field_id_hint": f"{r['field_name']}", "field_name": r["field_name"],
+         "raw": (r["field_value"] or "")[:200]}
+        for r in editable[:30]
+    ]
+    warning_msgs = [f.message for f in findings][:10]
+
+    system = (
+        "Anda pembantu sekretariat kelab. Cadangkan pembetulan nilai medan "
+        "berdasarkan amaran audit. PENTING: jangan mereka-reka nilai baru; "
+        "hanya format semula atau lengkapkan berdasarkan teks sedia ada. "
+        "Balas JSON sahaja: "
+        '{"suggestions": [{"field_name": string, "current": string, '
+        '"suggested": string, "reason": string}]}'
+    )
+    user = _json.dumps({
+        "warnings": warning_msgs,
+        "fields": compact_fields,
+    }, ensure_ascii=False)
+
+    from .llm import acquire_llm_slot, get_ilmu_client, release_llm_slot
+    from .config import get_settings
+
+    client = get_ilmu_client()
+    kwargs = dict(
+        model=get_settings().ilmu_model,
+        temperature=0,
+        max_tokens=1500,
+        messages=[
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+    )
+    await acquire_llm_slot()
+    try:
+        try:
+            resp = await client.chat.completions.create(
+                response_format={"type": "json_object"}, **kwargs
+            )
+        except Exception:
+            resp = await client.chat.completions.create(**kwargs)
+        content = resp.choices[0].message.content or "{}"
+        data = json.loads(content)
+    except json.JSONDecodeError as exc:
+        raise AppError("Fix suggestions returned invalid JSON.", "internal_error") from exc
+    finally:
+        release_llm_slot()
+
+    # Only suggest edits for fields that actually exist, never for critical ones
+    known = {r["field_name"] for r in editable}
+    suggestions = [
+        s for s in data.get("suggestions", [])
+        if isinstance(s, dict)
+        and s.get("field_name") in known
+        and s.get("suggested")
+        and s.get("field_name") not in critical_fields
+    ]
+    return {"suggestions": suggestions}

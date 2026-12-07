@@ -21,7 +21,6 @@ from .parsers import check_magic_bytes, compact, parse_docx, parse_pdf, present_
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-MAX_FILES_PER_REQUEST = 5
 SUPPORTED_EXTENSIONS = {".pdf", ".docx"}
 
 
@@ -130,9 +129,6 @@ async def upload_documents(
 ):
     await ensure_workspace(session, workspace_id)
     event = await _get_event(session, workspace_id, event_id)
-
-    if len(files) > MAX_FILES_PER_REQUEST:
-        raise AppError(f"Maximum {MAX_FILES_PER_REQUEST} files per request.", "unsupported_type")
 
     responses = []
     for file in files:

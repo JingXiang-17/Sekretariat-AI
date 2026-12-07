@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom'
 import { WorkspaceProvider } from './context/WorkspaceContext'
+import { DirectionProvider } from './lib/navigation'
 import { AppLayout } from './components/AppLayout'
 import EventsPage from './pages/EventsPage'
 import AuditHomePage from './pages/AuditHomePage'
@@ -15,6 +16,7 @@ import { RecoveryDialog, WelcomeDialog } from './components/WorkspaceDialogs'
 export default function App() {
   return (
     <WorkspaceProvider>
+      <DirectionProvider>
       <Routes>
         <Route element={<AppLayout />}>
           <Route path="/" element={<AuditHomePage />} />
@@ -32,6 +34,7 @@ export default function App() {
       </Routes>
       <WelcomeDialog />
       <RecoveryDialog />
+      </DirectionProvider>
     </WorkspaceProvider>
   )
 }

@@ -106,9 +106,6 @@ export default function DocumentsPage() {
     const { ok, rejected } = validateFiles(files)
     if (rejected.length) setRejections(rejected)
     if (ok.length === 0) return
-    if (ok.length > 5) {
-      setRejections((r) => [...r, { file_name: 'Multiple files', reason: 'Maximum 5 files per upload request — splitting large batches.' }])
-    }
     setUploading(true)
     setProgress(0)
     try {
@@ -239,7 +236,7 @@ export default function DocumentsPage() {
               Drag &amp; drop documents, or <span className="text-amber-600 underline decoration-amber-300 underline-offset-2">browse files</span>
             </p>
             <p className="text-xs text-stone-400">
-              .docx or text-based .pdf · up to 10 MB each · up to 5 per batch
+              .docx or text-based .pdf — upload as many documents as your event needs
             </p>
           </>
         )}
