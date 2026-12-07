@@ -42,6 +42,9 @@ app.include_router(minit_router, prefix="/api")
 
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI):
+    from .audit_engine import load_checklist
+
+    load_checklist()  # fail fast if config/um_checklist.json is missing in the image
     await init_db()
     yield
 
