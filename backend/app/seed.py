@@ -13,7 +13,7 @@ import json
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .models import Document, Event, ExtractedField
+from .models import Document, DocumentFile, Event, ExtractedField
 
 
 def _f(field_name, raw, normalised, location, snippet):
@@ -141,6 +141,78 @@ def _content_chunks_for(payload: dict) -> list:
     return chunks
 
 
+def _sample_docx_bytes(payload: dict) -> bytes:
+    """Real .docx bytes for a seeded sample document: every present section
+    heading + each field's quoted snippet as a body line. Anchors the audit
+    annotations (highlights land on these lines)."""
+    import io
+    from docx import Document as Docx
+
+    doc = Docx()
+    doc.add_heading(payload.get("title") or SAMPLE_EVENT["title"], level=0)
+    for heading in payload.get("present_sections", []):
+        doc.add_heading(heading, level=1)
+        for f in payload.get("fields", []):
+            if (f.get("location") or "").endswith(heading) or heading in (f.get("location") or ""):
+                doc.add_paragraph(f.get("quoted_snippet") or str(f.get("raw") or ""))
+    # any fields not placed under a heading go at the end
+    placed = {
+        f.get("quoted_snippet") for h in payload.get("present_sections", [])
+        for f in payload.get("fields", []) if h in (f.get("location") or "")
+    }
+    for f in payload.get("fields", []):
+        snippet = f.get("quoted_snippet")
+        if snippet and snippet not in placed:
+            doc.add_paragraph(snippet)
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def _sample_pdf_bytes(payload: dict) -> bytes:
+    """Real .pdf bytes for a seeded sample budget tracker. Core fonts only
+    (Helvetica); non-Latin-1 characters are transliterated to keep fpdf happy.
+    """
+    from fpdf import FPDF
+
+    def _ascii(text: str) -> str:
+        return (text or "").encode("latin-1", "replace").decode("latin-1")
+
+    pdf = FPDF()
+    pdf.set_auto_page_break(False)
+    pdf.set_margins(14, 14, 14)
+    pdf.add_page()
+    pdf.set_font("Helvetica", "B", size=13)
+    pdf.cell(0, 8, _ascii(payload.get("title") or SAMPLE_EVENT["title"]))
+    pdf.ln(10)
+    pdf.set_font("Helvetica", size=10)
+    for heading in payload.get("present_sections", []):
+        pdf.set_font("Helvetica", "B", size=11)
+        pdf.cell(0, 7, _ascii(heading))
+        pdf.ln(8)
+        pdf.set_font("Helvetica", size=10)
+        for f in payload.get("fields", []):
+            if heading in (f.get("location") or ""):
+                pdf.cell(0, 6, _ascii(f.get("quoted_snippet") or str(f.get("raw") or "")))
+                pdf.ln(7)
+    placed = {
+        f.get("quoted_snippet") for h in payload.get("present_sections", [])
+        for f in payload.get("fields", []) if h in (f.get("location") or "")
+    }
+    for f in payload.get("fields", []):
+        snippet = f.get("quoted_snippet")
+        if snippet and snippet not in placed:
+            pdf.cell(0, 6, _ascii(snippet))
+            pdf.ln(7)
+    return bytes(pdf.output())
+
+
+def _sample_file_bytes(file_name: str, payload: dict) -> bytes:
+    if file_name.lower().endswith(".pdf"):
+        return _sample_pdf_bytes(payload)
+    return _sample_docx_bytes(payload)
+
+
 async def seed_sample_event(session: AsyncSession, workspace_id: str) -> Event:
     """Create the demo event with pre-extracted documents. Caller commits."""
     event = Event(
@@ -165,6 +237,12 @@ async def seed_sample_event(session: AsyncSession, workspace_id: str) -> Event:
         )
         session.add(doc)
         await session.flush()
+        # store real file bytes so the demo's "Open original document" and
+        # in-document annotations work with zero setup
+        session.add(DocumentFile(
+            document_id=doc.id, workspace_id=workspace_id,
+            content=_sample_file_bytes(file_name, payload),
+        ))
         for f in payload["fields"]:
             session.add(ExtractedField(
                 document_id=doc.id,
