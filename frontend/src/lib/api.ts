@@ -380,3 +380,16 @@ export async function fetchFixTargets(
     }),
   )
 }
+
+export async function generateMulti(
+  workspaceId: string,
+  eventId: string,
+  rawNotes?: string,
+): Promise<void> {
+  const resp = await fetch(`${BASE}/api/events/${eventId}/generate-multi`, {
+    method: 'POST',
+    headers: { ...headers(workspaceId), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ raw_notes: rawNotes || null }),
+  })
+  await unwrapBlob(resp, 'dokumen_jana.docx')
+}

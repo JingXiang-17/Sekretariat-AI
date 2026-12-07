@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Download,
   FileText,
+  Layers,
   Info,
   Lock,
   NotebookPen,
@@ -26,7 +27,7 @@ import { Label } from '../components/overlays'
 import { cn } from '../lib/utils'
 import type { EventItem } from '../lib/types'
 
-type TemplateId = 'borang2' | 'borang8' | 'kertas_kerja' | 'minit'
+type TemplateId = 'other' | 'kertas_kerja' | 'minit'
 
 const TEMPLATES: {
   id: TemplateId
@@ -49,17 +50,10 @@ const TEMPLATES: {
     auditFirst: true,
   },
   {
-    id: 'borang8',
-    name: 'Borang 8',
-    desc: 'Equipment/venue loan form (Pinjaman Peralatan) prefilled from your event data.',
-    icon: <FileText className="h-5 w-5" />,
-    auditFirst: true,
-  },
-  {
-    id: 'borang2',
-    name: 'Borang 2',
-    desc: 'Program approval form (Kebenaran Program) prefilled from your event data.',
-    icon: <FileText className="h-5 w-5" />,
+    id: 'other',
+    name: 'Other Documents',
+    desc: 'Borang 8, Borang 2, Kertas Kerja, and any other borang — upload your templates and data; the system classifies and orders them.',
+    icon: <Layers className="h-5 w-5" />,
     auditFirst: true,
   },
 ]
@@ -95,6 +89,12 @@ export default function CreatePage() {
   const [notes, setNotes] = useState('')
   const [meta, setMeta] = useState({ title: '', date: '', time: '', venue: '', chairperson: '' })
 
+  // 'other' flow: separate template + data uploads, many-to-many
+  const [otherTemplates, setOtherTemplates] = useState<File[]>([])
+  const [otherData, setOtherData] = useState<File[]>([])
+  const [otherEventId, setOtherEventId] = useState<string | null>(null)
+  const [otherUploading, setOtherUploading] = useState<'templates' | 'data' | null>(null)
+
   useEffect(() => {
     if (!ready) return
     api
@@ -125,6 +125,36 @@ export default function CreatePage() {
         date: m.date || e.event_date || '',
         venue: m.venue || e.venue || '',
       }))
+    }
+  }
+
+  /** 'Other Documents' flow: upload templates and data docs into one working
+   *  event (many-to-many). The classifier labels each file (Borang 8, Borang 2,
+   *  etc.) and generation orders them by type — the user never orders anything. */
+  async function uploadOtherFiles(kind: 'templates' | 'data', files: File[]) {
+    if (files.length === 0) return
+    setOtherUploading(kind)
+    setError(null)
+    try {
+      let eid = otherEventId
+      if (!eid) {
+        const created = await api.createEvent(workspaceId, {
+          title: 'Jana — Other Documents',
+          description: 'Working event for the Other Documents generator.',
+        })
+        eid = created.id
+        setOtherEventId(eid)
+      }
+      await api.uploadDocuments(workspaceId, eid, files)
+      if (kind === 'templates') {
+        setOtherTemplates((prev) => [...prev, ...files])
+      } else {
+        setOtherData((prev) => [...prev, ...files])
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Upload failed.')
+    } finally {
+      setOtherUploading(null)
     }
   }
 
@@ -165,14 +195,18 @@ export default function CreatePage() {
   const canGenerate =
     template === 'minit'
       ? Boolean(eventId) && notes.trim().length >= 20
-      : Boolean(eventId)
+      : template === 'other'
+        ? Boolean(otherEventId) && (otherTemplates.length > 0 || otherData.length > 0 || notes.trim().length >= 20)
+        : Boolean(eventId)
 
   const generate = useCallback(async () => {
     if (!eventId || !template) return
     setBusy(true)
     setError(null)
     try {
-      if (template === 'minit') {
+      if (template === 'other') {
+        await api.generateMulti(workspaceId, otherEventId!, notes.trim() || undefined)
+      } else if (template === 'minit') {
         await api.generateMinit(workspaceId, eventId, {
           raw_notes: notes.trim(),
           meeting_title: meta.title || undefined,
@@ -195,12 +229,15 @@ export default function CreatePage() {
     } finally {
       setBusy(false)
     }
-  }, [eventId, template, workspaceId, notes, meta])
+  }, [eventId, template, workspaceId, notes, meta, otherEventId, otherTemplates.length, otherData.length])
 
   function reset() {
     goStep(1, true)
     setTemplate(null)
     setEventId(null)
+    setOtherTemplates([])
+    setOtherData([])
+    setOtherEventId(null)
     setNotes('')
     setMeta({ title: '', date: '', time: '', venue: '', chairperson: '' })
     setError(null)
@@ -262,7 +299,118 @@ export default function CreatePage() {
           </motion.div>
         )}
 
-        {step === 2 && selected && (
+        {step === 2 && selected && template === 'other' && (
+          <motion.div
+            key="fill-other"
+            initial={{ opacity: 0, x: stepDir === 'forward' ? 16 : -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: stepDir === 'forward' ? -16 : 16 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className="mt-6"
+          >
+            <button
+              className="flex items-center gap-1 text-xs text-stone-500 hover:text-stone-800"
+              onClick={() => goStep(1, true)}
+            >
+              <ChevronRight className="h-3 w-3 rotate-180" /> Change template
+            </button>
+
+            <Card className="mt-3 p-5">
+              <Label className="text-sm">1 · Upload your document templates</Label>
+              <p className="mt-1 text-xs text-stone-400">
+                Any Borang 8, Borang 2, or other borang — as many as you need. The AI
+                classifies each one automatically; you never label anything.
+              </p>
+              <div className="mt-2">
+                <UploadDropzone
+                  aria-label="Upload document templates"
+                  accept=".docx,.pdf"
+                  uploading={otherUploading === 'templates'}
+                  hint={
+                    <p className="text-sm font-medium text-stone-700">
+                      Drop templates here (Borang 8, Borang 2, …) —{' '}
+                      <span className="text-stone-900 underline decoration-stone-300 underline-offset-2">browse</span>
+                    </p>
+                  }
+                  onFiles={(files) => void uploadOtherFiles('templates', files)}
+                />
+              </div>
+              {otherTemplates.length > 0 && (
+                <ul className="mt-2 space-y-1">
+                  {otherTemplates.map((f) => (
+                    <li key={f.name} className="flex items-center gap-1.5 text-xs text-stone-500">
+                      <FileText className="h-3 w-3 shrink-0" /> {f.name}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="mt-5">
+                <Label className="text-sm">2 · Upload your project data</Label>
+                <p className="mt-1 text-xs text-stone-400">
+                  Existing documents about the current project — Kertas Kerja, budget
+                  trackers, minutes, anything. Same many-to-many flow; the system
+                  matches data to templates and orders everything by document type.
+                </p>
+                <div className="mt-2">
+                  <UploadDropzone
+                    aria-label="Upload project data documents"
+                    accept=".docx,.pdf"
+                    uploading={otherUploading === 'data'}
+                    hint={
+                      <p className="text-sm font-medium text-stone-700">
+                        Drop project documents here —{' '}
+                        <span className="text-stone-900 underline decoration-stone-300 underline-offset-2">browse</span>
+                      </p>
+                    }
+                    onFiles={(files) => void uploadOtherFiles('data', files)}
+                  />
+                </div>
+                {otherData.length > 0 && (
+                  <ul className="mt-2 space-y-1">
+                    {otherData.map((f) => (
+                      <li key={f.name} className="flex items-center gap-1.5 text-xs text-stone-500">
+                        <FileText className="h-3 w-3 shrink-0" /> {f.name}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="mt-5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-sm">3 · Or type your notes (optional)</Label>
+                  <button className="text-xs text-stone-500 hover:text-stone-900" onClick={() => setNotes(SAMPLE_NOTES)}>
+                    Insert sample notes
+                  </button>
+                </div>
+                <Textarea
+                  rows={7}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Anything else the generated document should cover — mixed BM/English/Manglish is fine."
+                  className="mt-2 font-mono text-[13px]"
+                />
+              </div>
+
+              {notice && (
+                <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-700">
+                  {notice}
+                </div>
+              )}
+            </Card>
+
+            {/* One unmistakable primary action */}
+            <div className="mt-5 flex justify-end">
+              <PrimaryCTA onClick={() => void generate()} disabled={!canGenerate || busy}>
+                {busy ? <Spinner className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+                {busy ? 'Generating…' : 'Generate documents (.docx)'}
+              </PrimaryCTA>
+            </div>
+          </motion.div>
+        )}
+
+        {step === 2 && selected && template !== 'other' && (
           <motion.div
             key="fill"
             initial={{ opacity: 0, x: stepDir === 'forward' ? 16 : -16 }}

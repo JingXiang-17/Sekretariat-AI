@@ -172,7 +172,10 @@ BUDGET SECTIONS (Sumber Kewangan / Anggaran Perbelanjaan):
 
 
 SYSTEM_CLASSIFY = """Classify the document type from the excerpt. Respond with JSON only:
-{"doc_type": "kertas_kerja|minit_mesyuarat|budget_tracker|other"}"""
+{"doc_type": "kertas_kerja|minit_mesyuarat|budget_tracker|borang_8|borang_2|borang_lain|other"}
+Borang 8 = equipment/venue loan form (Pinjaman Peralatan/tempat).
+Borang 2 = program approval form (Kebeneran/Kebenaran Program).
+borang_lain = any other borang/form not listed. other = anything else."""
 
 
 # ---------- ILMU calls ----------
@@ -222,7 +225,10 @@ async def classify(chunks: list[Chunk]) -> str:
         SYSTEM_CLASSIFY, first_text, get_settings().ilmu_model_fast, 100
     )
     doc_type = str(data.get("doc_type", "other"))
-    return doc_type if doc_type in {"kertas_kerja", "minit_mesyuarat", "budget_tracker", "other"} else "other"
+    return doc_type if doc_type in {
+        "kertas_kerja", "minit_mesyuarat", "budget_tracker",
+        "borang_8", "borang_2", "borang_lain", "other",
+    } else "other"
 
 
 # ---------- extraction + code-side provenance verification ----------
