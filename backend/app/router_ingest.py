@@ -107,6 +107,17 @@ def _jsonable(value):
     return value
 
 
+def _merged_present_sections(parser_headings: list, result) -> list:
+    """Parser-detected headings plus LLM-extracted section headings, deduped
+    in document order. PDFs have no Word heading styles, so the LLM list is
+    the fallback that keeps present_sections non-empty for real PDFs."""
+    merged: dict[str, None] = {}
+    for heading in list(parser_headings) + list(getattr(result, "section_headings", []) or []):
+        if heading and heading not in merged:
+            merged[heading] = None
+    return list(merged)
+
+
 # ---------- routes ----------
 # Event CRUD (POST/GET /events) lives in router_events.py.
 
@@ -156,6 +167,7 @@ async def upload_documents(
             continue
 
         chunks = compact(_parse(file, data))
+        parser_headings = present_sections(chunks)
         doc_type = await classify(chunks)
         result = await extract(chunks)
         result.doc_type = doc_type
@@ -170,7 +182,7 @@ async def upload_documents(
                      "normalised": _jsonable(f.normalised), "chunk_id": f.chunk_id,
                      "location": f.location, "quoted_snippet": f.quoted_snippet,
                      "warning": f.warning} for f in result.fields
-                ], "present_sections": present_sections(chunks)},
+                ], "present_sections": _merged_present_sections(parser_headings, result)},
                 default=str,
             ),
         )

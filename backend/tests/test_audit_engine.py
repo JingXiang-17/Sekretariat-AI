@@ -272,6 +272,58 @@ def test_section_aliases_match():
     assert "SECTION_MISSING" not in _codes(findings)
 
 
+def test_pdf_numbered_bilingual_headings_no_section_missing():
+    """Real PDF bug: pdfplumber yields no Word heading styles, so present
+    sections arrive as raw numbered/bilingual lines from heading detection.
+    SECTION_MISSING must not fire when the sections are in fact present."""
+    docs = [{"id": "d1", "file_name": "kk.pdf", "doc_type": "kertas_kerja",
+             "present_sections": [
+                 "1.0 TUJUAN PROGRAM",
+                 "2.0 OBJEKTIF PROGRAM",
+                 "3.0 TARikh/MASA/TEMpat PROGRAM",
+                 "4.0 JAWATANKUASA PELAKSANA (AJK)",
+                 "5.0 TENTATIF PROGRAM",
+                 "6.0 ANGGARAN BELANJAWAN",
+                 "7.0 PENUTUP DAN KESIMPULAN",
+             ]}]
+    fields = [
+        _field("d1", "event_name", "TARUMT-UM InterVarsity Chess Connect"),
+        _field("d1", "event_dates", "5-6 Dis 2026", "2026-12-05"),
+        _field("d1", "venue", "Dewan Tua"),
+        _budget_item("d1", "Makanan", "RM 10.00"),
+        _field("d1", "budget_total_proposed", "RM 10.00"),
+        _field("d1", "ajk_list", raw={"name": "Ali", "role": "Pengerusi"}),
+    ]
+    findings = run_audit(docs, fields)
+    assert "SECTION_MISSING" not in _codes(findings)
+    assert "SECTION_CHECK_OK" in _codes(findings)
+
+
+def test_pdf_english_heading_equivalents_match():
+    """English-equivalent headings (real-world Kertas Kerja written in
+    English) must satisfy the BM checklist sections via aliases."""
+    docs = [{"id": "d1", "file_name": "kk.pdf", "doc_type": "kertas_kerja",
+             "present_sections": [
+                 "1. INTRODUCTION",
+                 "2. OBJECTIVES",
+                 "3. DATE, TIME AND VENUE",
+                 "4. ORGANIZING COMMITTEE",
+                 "5. TENTATIVE",
+                 "6. BUDGET",
+                 "7. CONCLUSION",
+             ]}]
+    fields = [
+        _field("d1", "event_name", "InterVarsity Chess Connect"),
+        _field("d1", "event_dates", "5-6 Dis 2026"),
+        _field("d1", "venue", "Dewan Tua"),
+        _budget_item("d1", "Makanan", "RM 10.00"),
+        _field("d1", "budget_total_proposed", "RM 10.00"),
+        _field("d1", "ajk_list", raw={"name": "Ali", "role": "Pengerusi"}),
+    ]
+    findings = run_audit(docs, fields)
+    assert "SECTION_MISSING" not in _codes(findings)
+
+
 def test_mandatory_fields_missing():
     docs = [{"id": "d1", "file_name": "kk.docx", "doc_type": "kertas_kerja",
              "present_sections": ["Tujuan"]}]

@@ -14,6 +14,32 @@ logger = logging.getLogger(__name__)
 
 MIN_TOTAL_CHARS = 50
 
+# A PDF line that looks like an outline entry (1., 2.0, 1.1, B) or a short
+# ALL-CAPS line is treated as a heading. Word-style headings don't exist in
+# extracted PDF text, so structure must be re-detected from line shape.
+# Forms: "1. Tajuk", "2.0 Tajuk", "1.1.3 Tajuk", "B) Tajuk".
+_NUMBERED_HEADING = re.compile(
+    r"^(?:(?:\d+(?:\.\d+)+)|(?:\d+[\.\):])|(?:[A-Z][\.\):]))\s+\S"
+)
+_MIN_HEADING_CHARS = 3
+_MAX_HEADING_WORDS = 12
+
+
+def _is_pdf_heading(line: str) -> bool:
+    """Heuristic heading detection for a single extracted PDF line."""
+    text = line.strip()
+    if len(text) < _MIN_HEADING_CHARS or len(text.split()) > _MAX_HEADING_WORDS:
+        return False
+    if not any(ch.isalpha() for ch in text):
+        return False  # digits/punctuation only, e.g. "1. 2. 3." or "RM 500.00"
+    if _NUMBERED_HEADING.match(text):
+        return True
+    # Short ALL-CAPS line (allow digits, punctuation, brackets, roman numerals)
+    letters = [ch for ch in text if ch.isalpha()]
+    if letters and all(ch.isupper() for ch in letters):
+        return True
+    return False
+
 
 @dataclass
 class Chunk:
@@ -114,8 +140,10 @@ def parse_pdf(data: bytes) -> list[Chunk]:
                 text = page.extract_text() or ""
                 for line in text.splitlines():
                     line = line.strip()
-                    if line:
-                        rows.append((f"Page {page_no}", "paragraph", line))
+                    if not line:
+                        continue
+                    kind = "heading" if _is_pdf_heading(line) else "paragraph"
+                    rows.append((f"Page {page_no}", kind, line))
                 for t, table in enumerate(page.extract_tables(), start=1):
                     for r, row in enumerate(table, start=1):
                         cells = [str(c).strip() if c is not None else "" for c in row]

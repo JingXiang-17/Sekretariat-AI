@@ -94,3 +94,44 @@ def test_absent_fields_null():
     result = build_extraction_result(_llm_output(), _chunks())
     names = [f.field_name for f in result.fields]
     assert "approval_status" not in names  # null input -> no fabricated row
+
+
+# ---------- section headings + PDF line-wrap window ----------
+
+def test_section_headings_verified():
+    data = _llm_output()
+    data["section_headings"] = [
+        {"value": "Nama Program", "chunk_id": "c1"},
+        {"value": "Bahagian Rekaan", "chunk_id": "c1"},  # not in chunk -> rejected
+    ]
+    result = build_extraction_result(data, _chunks())
+    assert result.section_headings == ["Nama Program"]
+
+
+def test_line_wrapped_event_name_accepted():
+    """PDF lines land in separate chunks; a value broken across a line break
+    must still verify against the joined neighbour window."""
+    pdf_chunks = [
+        Chunk("c1", "Page 1", "paragraph", "Nama Program: TARUMT-UM InterVarsity"),
+        Chunk("c2", "Page 1", "paragraph", "Chess Connect 2026"),
+    ]
+    data = _llm_output(event_name_chunk="c1")
+    data["fields"]["event_name"] = {
+        "value": "TARUMT-UM InterVarsity Chess Connect 2026", "chunk_id": "c1"}
+    result = build_extraction_result(data, pdf_chunks)
+    event_name = next(f for f in result.fields if f.field_name == "event_name")
+    assert event_name.raw_value == "TARUMT-UM InterVarsity Chess Connect 2026"
+
+
+def test_hallucinated_event_name_still_rejected():
+    pdf_chunks = [
+        Chunk("c1", "Page 1", "paragraph", "Nama Program: TARUMT-UM InterVarsity"),
+        Chunk("c2", "Page 1", "paragraph", "Chess Connect 2026"),
+    ]
+    data = _llm_output(event_name_chunk="c1")
+    data["fields"]["event_name"] = {
+        "value": "Kejohanan Bola Sepak Nasional", "chunk_id": "c1"}
+    result = build_extraction_result(data, pdf_chunks)
+    event_name = next(f for f in result.fields if f.field_name == "event_name")
+    assert event_name.raw_value is None
+    assert any("rejected" in w for w in result.warnings)

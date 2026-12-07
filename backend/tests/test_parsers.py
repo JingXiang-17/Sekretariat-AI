@@ -82,6 +82,44 @@ def test_present_sections_from_headings():
     assert present_sections(chunks) == ["Pengenalan", "Bajet"]
 
 
+def test_is_pdf_heading():
+    from app.parsers import _is_pdf_heading
+    assert _is_pdf_heading("1.0 TUJUAN PROGRAM")
+    assert _is_pdf_heading("2. OBJEKTIF")
+    assert _is_pdf_heading("B) TENTATIF PROGRAM")
+    assert _is_pdf_heading("ANGGARAN BELANJAWAN")
+    assert _is_pdf_heading("Bajet") is False          # title-case, unnumbered
+    assert _is_pdf_heading("Nama Program: Kejohanan Catur Terbuka UM 2026") is False
+    assert _is_pdf_heading("This is a normal sentence line that is long") is False
+    assert _is_pdf_heading("1. 2. 3.") is False       # digits only, no letters
+
+
+def test_parse_pdf_detects_heading_kinds():
+    """PDFs have no Word heading styles; numbered outline lines must be
+    marked as heading chunks so present_sections() is non-empty."""
+    pytest.importorskip("fpdf")
+    from fpdf import FPDF
+
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", size=12)
+    pdf.cell(text="1.0 TUJUAN PROGRAM")
+    pdf.ln()
+    pdf.cell(text="Menggalakkan penglibatan pelajar dalam sukan catur.")
+    pdf.ln()
+    pdf.cell(text="2.0 OBJEKTIF PROGRAM")
+    pdf.ln()
+    pdf.cell(text="Meningkatkan hubungan antara universiti.")
+    data = bytes(pdf.output())
+
+    chunks = parse_pdf(data)
+    kinds = {c.text: c.kind for c in chunks}
+    assert kinds["1.0 TUJUAN PROGRAM"] == "heading"
+    assert kinds["2.0 OBJEKTIF PROGRAM"] == "heading"
+    assert kinds["Menggalakkan penglibatan pelajar dalam sukan catur."] == "paragraph"
+    assert present_sections(chunks) == ["1.0 TUJUAN PROGRAM", "2.0 OBJEKTIF PROGRAM"]
+
+
 def test_compact_dedupes_and_renumbers():
     chunks = [
         Chunk("c1", "Page 1", "paragraph", "Same header line"),

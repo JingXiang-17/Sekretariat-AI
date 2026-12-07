@@ -30,38 +30,58 @@
           "aliases": ["tujuan", "tujuan program", "rasional", "purpose", "objektif",
                       "objektif program", "matlamat", "latar belakang",
                       "latar belakang program", "background", "introduction",
-                      "pengenalan", "keterangan program"]
+                      "pengenalan", "keterangan program", "objektif dan tujuan",
+                      "tujuan dan objektif", "rationale", "background of the event",
+                      "introduction of the event"]
         },
         {
           "name": "Objektif",
           "aliases": ["objektif", "objektif program", "objective", "objectives",
-                      "matlamat", "tujuan", "goals"]
+                      "matlamat", "tujuan", "goals", "objectives of the event",
+                      "objektif dan matlamat", "matlamat dan objektif", "aims",
+                      "aim of the event"]
         },
         {
           "name": "Tarikh/Masa/Tempat",
           "aliases": ["tarikh", "tarikh masa tempat", "tarikh program", "tarikh dan masa",
                       "butiran program", "maklumat program", "maklumat asas",
-                      "date and venue", "tarikh masa", "tempat", "venue"]
+                      "date and venue", "tarikh masa", "tempat", "venue",
+                      "date", "time", "date and time", "event details",
+                      "butiran acara", "masa", "tarikh tempat", "date venue",
+                      "date time venue", "event information", "program details"]
         },
         {
           "name": "Jawatankuasa Pelaksana/AJK",
           "aliases": ["jawatankuasa pelaksana", "jawatankuasa", "ajk", "ajk pelaksana",
                           "senarai ajk", "jawatankuasa pengelola", "committee",
-                          "organizing committee", "jawatankuasa pengurus"]
+                          "organizing committee", "jawatankuasa pengurus",
+                          "organising committee", "committee members", "ajk program",
+                          "senarai jawatankuasa", "committee list", "senarai nama ajk",
+                          "list of committee", "organizing committee members"]
         },
         {
           "name": "Tentatif",
           "aliases": ["tentatif", "tentatif program", "atur cara", "aturcara",
-                      "jadual program", "schedule", "program flow", "tuntatif"]
+                      "jadual program", "schedule", "program flow", "tuntatif",
+                      "tentative", "tentative program", "program schedule",
+                      "event flow", "agenda program", "jadual aktiviti",
+                      "atur cara majlis", "program itinerary", "flow of event",
+                      "jadual atur cara", "tentatif atur cara"]
         },
         {
           "name": "Anggaran Belanjawan",
           "aliases": ["anggaran belanjawan", "anggaran kos", "bajet", "bajet program",
-                          "budget", "belanjawan", "kos", "perbelanjaan"]
+                          "budget", "belanjawan", "kos", "perbelanjaan",
+                          "estimated budget", "budget proposal", "proposed budget",
+                          "anggaran perbelanjaan", "senarai kos", "budget breakdown",
+                          "estimated cost", "estimated expenses", "kewangan",
+                          "sumber kewangan", "bajet anggaran", "financial budget"]
         },
         {
           "name": "Penutup",
-          "aliases": ["penutup", "kesimpulan", "rumusan", "conclusion", "closing"]
+          "aliases": ["penutup", "kesimpulan", "rumusan", "conclusion", "closing",
+                          "penutup dan kesimpulan", "summary", "rumusan program",
+                          "closing remarks", "conclusion of the event", "penutup kata"]
         }
       ],
       "recommended_sections": [

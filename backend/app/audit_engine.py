@@ -250,13 +250,29 @@ def _normalize_venue(raw: str, checklist: dict) -> str:
 
 # ---------- section matching ----------
 
+_LEADING_NUMBERS = re.compile(
+    r"^\s*(?:(?:\d+(?:[.,]\d+)*|[a-z]|[ivx]+)\s+)+"
+)
+
+
+def _heading_key(text: str) -> str:
+    """Normalize a section heading for matching: lowercase, punctuation to
+    spaces, strip leading outline numbers (1., 2.0, B, iii) and collapse
+    whitespace."""
+    key = _norm_key(text)
+    key = _LEADING_NUMBERS.sub("", key).strip()
+    return key or _norm_key(text)
+
+
 def _section_found(aliases: list, present_sections: list) -> bool:
-    present = [_norm_key(s) for s in present_sections]
+    present = [_heading_key(s) for s in present_sections]
     for alias in aliases:
-        alias_key = _norm_key(alias)
+        alias_key = _heading_key(alias)
         if not alias_key:
             continue
         for heading in present:
+            if not heading:
+                continue
             if alias_key == heading or alias_key in heading or heading in alias_key:
                 return True
     return False

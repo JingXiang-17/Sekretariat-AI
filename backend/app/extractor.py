@@ -59,6 +59,7 @@ class ListItem(BaseModel):
 class ExtractionOutput(BaseModel):
     doc_type: str = "other"
     fields: dict = {}
+    section_headings: list[ScalarField] = []
 
 
 # ---------- provenance helpers ----------
@@ -99,6 +100,7 @@ class ExtractionResult:
     doc_type: str
     fields: list[VerifiedField] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    section_headings: list[str] = field(default_factory=list)
 
 
 # ---------- prompts ----------
@@ -134,7 +136,8 @@ SYSTEM_EXTRACT = """You extract structured data from Malaysian club documents (K
    "pics": [{"value": "...", "chunk_id": "cN"}],
    "decisions": [{"value": "...", "chunk_id": "cN"}],
    "action_items": [{"task": "...", "pic": "...", "deadline": "...", "chunk_id": "cN"}]
- }}"""
+ },
+ "section_headings": [{"value": "...", "chunk_id": "cN"}]}"""
 
 
 SYSTEM_CLASSIFY = """Classify the document type from the excerpt. Respond with JSON only:
@@ -194,7 +197,8 @@ async def classify(chunks: list[Chunk]) -> str:
 # ---------- extraction + code-side provenance verification ----------
 
 def _verify_scalar(name: str, raw: dict | None, chunks_by_id: dict[str, Chunk],
-                   result: ExtractionResult, is_amount: bool) -> None:
+                   result: ExtractionResult, is_amount: bool,
+                   window_text: dict | None = None) -> None:
     if not raw or not raw.get("value"):
         return
     value, cid = str(raw["value"]), raw.get("chunk_id")
@@ -204,7 +208,14 @@ def _verify_scalar(name: str, raw: dict | None, chunks_by_id: dict[str, Chunk],
                                            f"Rejected: unknown chunk id {cid!r}"))
         result.warnings.append(f"{name}: rejected (unknown chunk id {cid!r})")
         return
-    if not _value_in_chunk(value, chunk.text, is_amount):
+    # PDF lines land in separate chunks, so a value may wrap across the line
+    # break; check the cited chunk, then the window joined with its neighbours.
+    ok = _value_in_chunk(value, chunk.text, is_amount) or (
+        window_text is not None
+        and cid in window_text
+        and _value_in_chunk(value, window_text[cid], is_amount)
+    )
+    if not ok:
         result.fields.append(VerifiedField(name, None, None, cid, None, None,
                                            f"Rejected: value not found in {cid}"))
         result.warnings.append(f"{name}: rejected (not verbatim in {cid})")
@@ -215,12 +226,16 @@ def _verify_scalar(name: str, raw: dict | None, chunks_by_id: dict[str, Chunk],
 
 
 def _verify_list_item(name: str, values: dict, chunks_by_id: dict[str, Chunk],
-                      result: ExtractionResult, amount_keys: tuple = ()) -> dict | None:
+                      result: ExtractionResult, amount_keys: tuple = (),
+                      window_text: dict | None = None) -> dict | None:
     cid = values.get("chunk_id")
     chunk = chunks_by_id.get(cid or "")
     if chunk is None:
         result.warnings.append(f"{name}: item rejected (unknown chunk id {cid!r})")
         return None
+    texts = [chunk.text]
+    if window_text is not None and cid in window_text:
+        texts.append(window_text[cid])
     item = {}
     ok = False
     for k, v in values.items():
@@ -228,7 +243,7 @@ def _verify_list_item(name: str, values: dict, chunks_by_id: dict[str, Chunk],
             continue
         v = str(v)
         is_amount = k in amount_keys
-        if _value_in_chunk(v, chunk.text, is_amount):
+        if any(_value_in_chunk(v, text, is_amount) for text in texts):
             item[k] = {"raw": v, "normalised": (normalize_amount(v).value if is_amount else None)}
             ok = True
         else:
@@ -253,6 +268,13 @@ def build_extraction_result(data: dict, chunks: list[Chunk]) -> ExtractionResult
     chunks_by_id = {c.id: c for c in chunks}
     f = parsed.fields
 
+    # Line-wrap window: each chunk's text joined with its two neighbours, so
+    # values broken across PDF lines can still match verbatim.
+    window_text = {
+        c.id: " ".join(x.text for x in chunks[max(0, i - 1):i + 2])
+        for i, c in enumerate(chunks)
+    }
+
     scalars = {
         "event_name": False, "venue": False, "approval_status": False,
         "budget_total_proposed": True, "budget_total_approved": True,
@@ -260,12 +282,13 @@ def build_extraction_result(data: dict, chunks: list[Chunk]) -> ExtractionResult
     }
     for name, is_amount in scalars.items():
         raw = f.get(name)
-        _verify_scalar(name, raw, chunks_by_id, result, is_amount)
+        _verify_scalar(name, raw, chunks_by_id, result, is_amount,
+                       window_text=window_text)
 
     for item in f.get("event_dates") or []:
         if not isinstance(item, dict) or not item.get("value"):
             continue
-        got = _verify_list_item("event_dates", item, chunks_by_id, result)
+        got = _verify_list_item("event_dates", item, chunks_by_id, result, window_text=window_text)
         if got:
             norm = normalize_date(got["value"]["raw"]).value
             got["value"]["normalised"] = norm
@@ -277,7 +300,8 @@ def build_extraction_result(data: dict, chunks: list[Chunk]) -> ExtractionResult
         if not isinstance(item, dict):
             continue
         got = _verify_list_item("budget_items", item, chunks_by_id, result,
-                                amount_keys=("proposed_rm", "approved_rm", "actual_rm"))
+                                amount_keys=("proposed_rm", "approved_rm", "actual_rm"),
+                                window_text=window_text)
         if got:
             result.fields.append(VerifiedField("budget_items", json.dumps(got, default=str),
                                                got, got["chunk_id"], got["location"],
@@ -287,7 +311,7 @@ def build_extraction_result(data: dict, chunks: list[Chunk]) -> ExtractionResult
         for item in f.get(list_name) or []:
             if not isinstance(item, dict) or not item.get("value"):
                 continue
-            got = _verify_list_item(list_name, item, chunks_by_id, result)
+            got = _verify_list_item(list_name, item, chunks_by_id, result, window_text=window_text)
             if got:
                 result.fields.append(VerifiedField(list_name, got["value"]["raw"],
                                                    got["value"]["raw"], got["chunk_id"],
@@ -296,7 +320,7 @@ def build_extraction_result(data: dict, chunks: list[Chunk]) -> ExtractionResult
     for item in f.get("ajk_list") or []:
         if not isinstance(item, dict):
             continue
-        got = _verify_list_item("ajk_list", item, chunks_by_id, result)
+        got = _verify_list_item("ajk_list", item, chunks_by_id, result, window_text=window_text)
         if got:
             result.fields.append(VerifiedField("ajk_list", json.dumps(got, default=str),
                                                got, got["chunk_id"], got["location"],
@@ -305,11 +329,21 @@ def build_extraction_result(data: dict, chunks: list[Chunk]) -> ExtractionResult
     for item in f.get("action_items") or []:
         if not isinstance(item, dict):
             continue
-        got = _verify_list_item("action_items", item, chunks_by_id, result)
+        got = _verify_list_item("action_items", item, chunks_by_id, result, window_text=window_text)
         if got:
             result.fields.append(VerifiedField("action_items", json.dumps(got, default=str),
                                                got, got["chunk_id"], got["location"],
                                                got["quoted_snippet"]))
+
+    # Section headings for the checklist audit: values rejected unless they
+    # appear verbatim in their cited chunk (same provenance rule as fields).
+    for raw in parsed.section_headings:
+        value, cid = raw.value, raw.chunk_id
+        if not value:
+            continue
+        chunk = chunks_by_id.get(cid or "")
+        if chunk is not None and _value_in_chunk(value, chunk.text, False):
+            result.section_headings.append(value)
 
     return result
 
