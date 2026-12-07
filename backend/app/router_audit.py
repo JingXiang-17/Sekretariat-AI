@@ -156,6 +156,83 @@ async def get_event_audit(
             "findings": findings}
 
 
+@router.get("/events/{event_id}/fix-targets")
+async def get_fix_targets(
+    event_id: str,
+    workspace_id: str = Depends(get_workspace_id),
+    session: AsyncSession = Depends(get_session),
+):
+    """Deterministic fix targets for every non-PASSED finding: where the error
+    lives (document + line), what's wrong, and the suggested correction —
+    computed in Python from the finding's own evidence (no LLM). The reader
+    UI highlights these in the document and applies them on user click."""
+    event = await _get_event(session, workspace_id, event_id)
+    if event.status not in AUDITABLE_STATUSES:
+        raise EventNotVerifiedError(
+            f"Event must be VERIFIED before reviewing fixes (current status: "
+            f"{event.status}).", "event_not_verified"
+        )
+
+    docs = (await session.execute(
+        select(Document).where(Document.event_id == event_id,
+                               Document.workspace_id == workspace_id)
+    )).scalars().all()
+    doc_by_name = {d.file_name: d for d in docs}
+
+    findings = (await session.execute(
+        select(AuditFinding).where(
+            AuditFinding.event_id == event_id,
+            AuditFinding.workspace_id == workspace_id,
+            AuditFinding.severity.in_(["CRITICAL_ERROR", "WARNING"]),
+        ).order_by(AuditFinding.created_at)
+    )).scalars().all()
+
+    targets = []
+    for f in findings:
+        evidence = json.loads(f.evidence_snippets or "null") or []
+        values = json.loads(f.conflicting_values or "null") or {}
+        # the document this finding belongs to (first evidence row)
+        doc = None
+        for ev in evidence:
+            doc = doc_by_name.get(ev.get("file_name"))
+            if doc is not None:
+                break
+        if doc is None:
+            # fall back to the file named in the message
+            for d in docs:
+                if d.file_name in f.message:
+                    doc = d
+                    break
+        if doc is None:
+            continue
+        evidence_for_doc = [e for e in evidence if e.get("file_name") == doc.file_name]
+
+        # deterministic suggested value: prefer the computed total the engine
+        # already derived; else the first differing value pair
+        suggested = None
+        wrong_value = None
+        if values.get("computed_total") is not None:
+            suggested = f"RM {values['computed_total']}"
+            wrong_value = f"RM {values['declared_total']}" if values.get("declared_total") else None
+        elif isinstance(values, dict) and len(values) >= 2:
+            items = list(values.items())
+            wrong_value, suggested = str(items[0][1]), str(items[1][1])
+
+        targets.append({
+            "rule_code": f.rule_code,
+            "severity": f.severity,
+            "message": f.message,
+            "suggested_fix": f.suggested_fix,
+            "document_id": doc.id,
+            "file_name": doc.file_name,
+            "evidence": evidence_for_doc[:3],
+            "location": evidence_for_doc[0].get("location") if evidence_for_doc else None,
+            "wrong_value": wrong_value,
+            "suggested_value": suggested,
+        })
+    return {"targets": targets}
+
+
 @router.get("/events/{event_id}/audit/export")
 async def export_event_audit(
     event_id: str,

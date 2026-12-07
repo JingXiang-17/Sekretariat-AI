@@ -356,3 +356,27 @@ export async function openDocumentFile(
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
   return true
 }
+
+export interface FixTarget {
+  rule_code: string
+  severity: 'CRITICAL_ERROR' | 'WARNING'
+  message: string
+  suggested_fix: string
+  document_id: string
+  file_name: string
+  evidence: { file_name: string; location: string; quoted_snippet: string }[]
+  location: string | null
+  wrong_value: string | null
+  suggested_value: string | null
+}
+
+export async function fetchFixTargets(
+  workspaceId: string,
+  eventId: string,
+): Promise<{ targets: FixTarget[] }> {
+  return unwrap(
+    await fetch(`${BASE}/api/events/${eventId}/fix-targets`, {
+      headers: headers(workspaceId),
+    }),
+  )
+}

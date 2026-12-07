@@ -10,15 +10,14 @@ import {
   FileText,
   Lock,
   Play,
+  FileSearch,
   Quote,
   RefreshCw,
-  Sparkles,
 } from 'lucide-react'
 import * as api from '../lib/api'
-import type { FixSuggestion } from '../lib/api'
 import { useWorkspace } from '../context/WorkspaceContext'
 import { StatusBadge, WorkflowStepper } from '../components/AppLayout'
-import { Button, Card, EmptyState, Input, PrimaryCTA, Spinner } from '../components/ui'
+import { Button, Card, EmptyState, PrimaryCTA, Spinner } from '../components/ui'
 import { Tooltip } from '../components/overlays'
 import { FixReader } from '../components/FixReader'
 import { cn } from '../lib/utils'
@@ -77,16 +76,11 @@ export default function AuditPage() {
   const [filter, setFilter] = useState<Severity | 'all'>('all')
   const [exporting, setExporting] = useState<'docx' | 'pdf' | null>(null)
   const [expanded, setExpanded] = useState<Record<number, boolean>>({})
-  const [fixPanelOpen, setFixPanelOpen] = useState(false)
   const [readerOpen, setReaderOpen] = useState(false)
-  const [suggestions, setSuggestions] = useState<FixSuggestion[] | null>(null)
-  const [suggesting, setSuggesting] = useState(false)
+  const [fixTargets, setFixTargets] = useState<api.FixTarget[] | null>(null)
+  const [loadingTargets, setLoadingTargets] = useState(false)
   const [applied, setApplied] = useState<Set<string>>(new Set())
   const [fixError, setFixError] = useState<string | null>(null)
-  // document viewer: content of the doc the selected suggestion lives in
-  const [docContent, setDocContent] = useState<api.DocumentContent | null>(null)
-  const [docLoading, setDocLoading] = useState(false)
-  const [activeSuggestion, setActiveSuggestion] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     if (!eventId) return
@@ -137,55 +131,48 @@ export default function AuditPage() {
   }
 
   /** Ask the AI for suggested corrections to warning-level fields (#2). */
-  async function loadSuggestions() {
+  /** Open the error-spotting reader with every non-PASSED finding, each
+   *  carrying a deterministic suggested fix computed by the audit engine. */
+  async function openReview() {
     if (!eventId) return
-    setSuggesting(true)
+    setLoadingTargets(true)
     setFixError(null)
     try {
-      const { suggestions } = await api.fetchFixSuggestions(workspaceId, eventId)
-      setSuggestions(suggestions)
-      if (suggestions.length > 0) {
-        setReaderOpen(true) // fullscreen error-spotting reader
-      } else {
-        setFixPanelOpen(true) // shows the "no safe fixes" note inline
-      }
+      const { targets } = await api.fetchFixTargets(workspaceId, eventId)
+      setFixTargets(targets)
+      setReaderOpen(true)
     } catch (e) {
-      setFixError(e instanceof Error ? e.message : 'Could not get fix suggestions.')
+      setFixError(e instanceof Error ? e.message : 'Could not load fixes.')
     } finally {
-      setSuggesting(false)
+      setLoadingTargets(false)
     }
   }
 
-  /** Open the document a suggestion came from, so the user sees where it
-   *  lands — the stored chunk text with the relevant lines highlighted. */
-  async function openDocument(documentId: string, suggestionIndex: number) {
-    if (!eventId) return
-    setActiveSuggestion(suggestionIndex)
-    setDocLoading(true)
-    try {
-      setDocContent(await api.getDocumentContent(workspaceId, eventId, documentId))
-    } catch (e) {
-      setFixError(e instanceof Error ? e.message : 'Could not open the document.')
-    } finally {
-      setDocLoading(false)
-    }
-  }
-
-  /** Save the (possibly hand-edited) suggested value via the normal PATCH
-   *  endpoint — the user has seen it in the document first. */
-  async function applySuggestion(s: FixSuggestion) {
+  /** Apply a fix: patch the matching extracted field (the declared total row
+   *  for budget sums, else the first field carrying the wrong value). */
+  async function applyFix(t: api.FixTarget, value: string) {
+    if (!eventId || !value.trim()) return
     setFixError(null)
     try {
-      const fields = await api.getFields(workspaceId, eventId!)
-      const match = fields.fields.find(
-        (f) => f.field_name === s.field_name && f.document_id === s.document_id,
-      ) ?? fields.fields.find((f) => f.field_name === s.field_name)
+      const { fields } = await api.getFields(workspaceId, eventId)
+      const inDoc = fields.filter((f) => f.document_id === t.document_id)
+      const match =
+        inDoc.find((f) => f.field_name.startsWith('budget_total')) ??
+        inDoc.find((f) => t.wrong_value && (f.field_value.raw ?? '').includes(t.wrong_value)) ??
+        inDoc.find((f) =>
+          (t.evidence ?? []).some(
+            (ev) => ev.quoted_snippet && (f.source_quote ?? '').includes(ev.quoted_snippet.slice(0, 30)),
+          ),
+        ) ??
+        inDoc.find((f) => t.location && (f.location ?? '').includes(t.location))
       if (!match) {
-        setFixError(`Field "${s.field_name}" not found.`)
+        setFixError(
+          `No editable field found for ${t.rule_code} — edit it by hand in Verify, then re-run.`,
+        )
         return
       }
-      await api.patchField(workspaceId, match.id, s.suggested)
-      setApplied((a) => new Set(a).add(`${s.field_name}:${s.suggested}`))
+      await api.patchField(workspaceId, match.id, value)
+      setApplied((a) => new Set(a).add(`${t.rule_code}:${t.document_id}:${t.wrong_value ?? t.location}`))
     } catch (e) {
       setFixError(e instanceof Error ? e.message : 'Apply failed.')
     }
@@ -305,144 +292,23 @@ export default function AuditPage() {
         </div>
       </div>
 
-      {/* AI fix suggestions (#2) — warnings only; critical values stay manual */}
+      {/* Review in document: opens the original file + highlights every error */}
       {audit && (counts.WARNING > 0 || counts.CRITICAL_ERROR > 0) && (
-        <div className="mt-4">
-          {!fixPanelOpen ? (
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
-              <p className="text-sm text-stone-600">
-                Flagged issues can be fixed here — preview each change and save, or let the AI draft
-                corrections. Critical values (totals, dates, venue) always need your manual review.
-              </p>
-              <PrimaryCTA onClick={() => void loadSuggestions()} disabled={suggesting} className="shrink-0">
-                {suggesting ? <Spinner className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
-                {suggesting ? 'Analysing…' : 'AI Fix Suggestions'}
-              </PrimaryCTA>
-            </div>
-          ) : (
-            <Card className="mt-1 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-sm font-semibold text-stone-800">AI-suggested corrections</p>
-                <Button variant="ghost" size="sm" onClick={() => setFixPanelOpen(false)}>Hide</Button>
-              </div>
-              {fixError && <p className="mt-2 text-xs text-red-600">{fixError}</p>}
-              {suggestions !== null && suggestions.length === 0 && (
-                <p className="mt-2 text-xs text-stone-500">
-                  No safe automatic fixes available — please review the flagged fields manually below.
-                </p>
-              )}
-              {(suggestions ?? []).length > 0 && (
-                <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-2">
-                  {/* LEFT — suggestion list */}
-                  <ul className="space-y-2.5">
-                    {(suggestions ?? []).map((s, i) => {
-                      const key = `${s.field_name}:${s.suggested}`
-                      const isApplied = applied.has(key)
-                      const isActive = activeSuggestion === i
-                      return (
-                        <li
-                          key={i}
-                          className={cn(
-                            'rounded-lg border p-3 transition-colors',
-                            isActive ? 'border-amber-300 bg-amber-50/40' : 'border-stone-200 bg-stone-50/60',
-                          )}
-                        >
-                          <div className="flex flex-wrap items-center gap-2">
-                            <code className="rounded bg-stone-900/5 px-1.5 py-0.5 font-mono text-[10.5px] text-stone-600">
-                              {s.field_name}
-                            </code>
-                            <span className="text-[11px] text-stone-400">{s.reason}</span>
-                          </div>
-                          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <div>
-                              <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">Current</p>
-                              <Input value={s.current} readOnly className="mt-1 text-xs text-stone-400" />
-                            </div>
-                            <div>
-                              <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">Preview (editable)</p>
-                              <Input
-                                value={s.suggested}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-                                  const v = e.target.value
-                                  setSuggestions((list) =>
-                                    list!.map((x, xi) => (xi === i ? { ...x, suggested: v } : x)),
-                                  )
-                                }}
-                                onFocus={() => s.document_id && void openDocument(s.document_id, i)}
-                                className="mt-1 text-xs"
-                                aria-label={`Preview suggestion for ${s.field_name}`}
-                              />
-                            </div>
-                          </div>
-                          <div className="mt-2 flex items-center justify-between gap-2">
-                            <button
-                              className="text-[11px] text-stone-500 underline decoration-stone-300 underline-offset-2 hover:text-stone-800"
-                              onClick={() => s.document_id && void openDocument(s.document_id, i)}
-                            >
-                              Show in document
-                            </button>
-                            <Button
-                              variant={isApplied ? 'ghost' : 'default'}
-                              size="sm"
-                              disabled={isApplied}
-                              onClick={() => void applySuggestion({ ...s, suggested: s.suggested })}
-                            >
-                              {isApplied ? '✓ Saved' : 'Save change'}
-                            </Button>
-                          </div>
-                        </li>
-                      )
-                    })}
-                  </ul>
-
-                  {/* RIGHT — document viewer with the fix location highlighted */}
-                  <div className="min-w-0">
-                    {docLoading ? (
-                      <div className="flex h-full items-center justify-center gap-2 rounded-lg border border-stone-200 bg-stone-50/60 py-16 text-sm text-stone-500">
-                        <Spinner /> Opening document…
-                      </div>
-                    ) : docContent ? (
-                      <div className="overflow-hidden rounded-lg border border-stone-200">
-                        <div className="flex items-center justify-between gap-2 border-b border-stone-200 bg-stone-50/80 px-3 py-2">
-                          <p className="flex items-center gap-1.5 truncate text-xs font-medium text-stone-700">
-                            <FileText className="h-3.5 w-3.5 shrink-0 text-stone-400" />
-                            {docContent.file_name}
-                          </p>
-                          <span className="text-[10px] uppercase tracking-wider text-stone-400">
-                            extracted text
-                          </span>
-                        </div>
-                        <div className="nice-scroll max-h-[420px] overflow-y-auto bg-white px-3 py-2">
-                          {docContent.content_chunks.length === 0 ? (
-                            <p className="py-8 text-center text-xs text-stone-400">
-                              No stored text for this document (uploaded before this feature). Re-upload
-                              the file to view it here.
-                            </p>
-                          ) : (
-                            docContent.content_chunks.map((c) => (
-                              <DocChunk
-                                key={c.id}
-                                chunk={c}
-                                highlight={_highlightFor(c, suggestions ?? [], docContent.document_id)}
-                              />
-                            ))
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-stone-300 bg-stone-50/40 px-6 py-16 text-center text-xs text-stone-400">
-                        Select a suggestion to open its document and see where the fix lands.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-              <p className="mt-3 text-[11px] text-stone-400">
-                Totals, dates, venue and budget lines are excluded from AI suggestions — edit those by
-                hand in Verify, then re-run the audit.
-              </p>
-            </Card>
-          )}
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
+          <p className="text-sm text-stone-600">
+            {counts.CRITICAL_ERROR} critical error{counts.CRITICAL_ERROR === 1 ? '' : 's'} and{' '}
+            {counts.WARNING} warning{counts.WARNING === 1 ? '' : 's'} — open the documents to see
+            each one highlighted with a suggested fix.
+          </p>
+          <PrimaryCTA onClick={() => void openReview()} disabled={loadingTargets} className="shrink-0">
+            {loadingTargets ? <Spinner className="h-4 w-4" /> : <FileSearch className="h-4 w-4" />}
+            {loadingTargets ? 'Opening…' : 'Review in document'}
+          </PrimaryCTA>
+        </div>
+      )}
+      {fixError && (
+        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+          {fixError}
         </div>
       )}
 
@@ -501,9 +367,9 @@ export default function AuditPage() {
         open={readerOpen}
         onClose={() => setReaderOpen(false)}
         eventId={eventId ?? ''}
-        suggestions={suggestions ?? []}
+        targets={fixTargets ?? []}
         applied={applied}
-        onApply={async (sug) => { await applySuggestion(sug) }}
+        onApply={applyFix}
       />
     </div>
   )
@@ -645,62 +511,4 @@ function FindingCard({ f, open, onToggle }: { f: AuditFinding; open: boolean; on
 
 // ---------- document viewer helpers ----------
 
-function _highlightFor(
-  chunk: api.DocContentChunk,
-  suggestions: api.FixSuggestion[],
-  documentId: string,
-): api.FixSuggestion | null {
-  /** The chunk where this fix lands: match the suggestion's location string
-   *  against the chunk location, or the current value's text in the chunk. */
-  for (const s of suggestions) {
-    if (s.document_id !== documentId) continue
-    if (s.location && chunk.location && s.location.includes(chunk.location)) return s
-    const cur = (s.current ?? '').trim()
-    if (cur.length > 3 && chunk.text.includes(cur)) return s
-    if (s.source_quote && chunk.text.includes(s.source_quote.slice(0, 40))) return s
-  }
-  return null
-}
 
-function DocChunk({
-  chunk,
-  highlight,
-}: {
-  chunk: api.DocContentChunk
-  highlight: api.FixSuggestion | null
-}) {
-  return (
-    <div
-      className={cn(
-        'border-l-2 py-1.5 pl-2.5 text-[12.5px] leading-relaxed text-stone-700',
-        highlight ? 'border-amber-400 bg-amber-50/70' : 'border-transparent',
-      )}
-    >
-      {highlight ? (
-        <span>
-          {highlight.current && chunk.text.includes(highlight.current) ? (
-            <>
-              {chunk.text.split(highlight.current).map((part, i, arr) => (
-                <span key={i}>
-                  {part}
-                  {i < arr.length - 1 && (
-                    <mark className="evidence-highlight rounded-sm px-0.5 text-stone-900">
-                      {highlight.current}
-                    </mark>
-                  )}
-                </span>
-              ))}
-            </>
-          ) : (
-            <span>{chunk.text}</span>
-          )}
-          <span className="ml-1.5 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-amber-700">
-            fix here
-          </span>
-        </span>
-      ) : (
-        chunk.text
-      )}
-    </div>
-  )
-}
