@@ -290,82 +290,135 @@ export default function DocumentsPage() {
             description="Upload a Kertas Kerja, Minit Mesyuarat, or budget tracker to begin. Identical re-uploads are served instantly from the extraction cache."
           />
         ) : (
-          <div className="overflow-x-auto nice-scroll">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-stone-200 bg-stone-50/60 text-left text-xs text-stone-500">
-                  <th className="px-4 py-3 font-medium">File</th>
-                  <th className="px-4 py-3 font-medium">Detected Type</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Fields</th>
-                  <th className="px-4 py-3 font-medium text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {docs.map((d) => {
-                  const processing = d.extraction_state !== 'done'
-                  return (
-                    <tr key={d.id} className="border-b border-stone-100 last:border-0 hover:bg-stone-50/50">
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <FileText className="h-4 w-4 shrink-0 text-stone-400" />
-                          <div className="min-w-0">
-                            <p className="max-w-[220px] truncate font-medium text-stone-800 sm:max-w-none" title={d.file_name}>
-                              {d.file_name}
-                            </p>
-                            <p className="text-xs text-stone-400">{formatDateTime(d.uploaded_at)}</p>
+          <>
+            {/* Mobile: stacked cards */}
+            <div className="divide-y divide-stone-100 lg:hidden">
+              {docs.map((d) => {
+                const processing = d.extraction_state !== 'done'
+                return (
+                  <div key={d.id} className="px-4 py-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <FileText className="h-4 w-4 shrink-0 text-stone-400" />
+                        <div className="min-w-0">
+                          <p className="break-all font-medium text-stone-800">{d.file_name}</p>
+                          <p className="text-xs text-stone-400">{formatDateTime(d.uploaded_at)}</p>
+                        </div>
+                      </div>
+                      <Badge tone={d.doc_type === 'other' ? 'neutral' : 'blue'}>{docTypeLabel(d.doc_type)}</Badge>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                      {processing ? (
+                        <span className="inline-flex items-center gap-1.5 font-medium text-amber-600">
+                          <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Extracting…
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                          {d.cached && <span className="text-amber-500">· Reused from cache</span>}
+                        </span>
+                      )}
+                      <span className="text-stone-500 tabular-nums">
+                        {d.field_count > 0 ? `${d.field_count} fields` : 'No fields yet'}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex items-center justify-end gap-1">
+                      <Button variant="ghost" size="icon" className="min-h-[44px] min-w-[44px] text-stone-400" disabled aria-label="View original">
+                        <Clock className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="min-h-[44px] min-w-[44px] text-red-500 hover:bg-red-50"
+                        onClick={() => setDeleteTarget(d)}
+                        aria-label={`Delete ${d.file_name}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Desktop: table (unchanged) */}
+            <div className="hidden overflow-x-auto nice-scroll lg:block">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-stone-200 bg-stone-50/60 text-left text-xs text-stone-500">
+                    <th className="px-4 py-3 font-medium">File</th>
+                    <th className="px-4 py-3 font-medium">Detected Type</th>
+                    <th className="px-4 py-3 font-medium">Status</th>
+                    <th className="px-4 py-3 font-medium">Fields</th>
+                    <th className="px-4 py-3 font-medium text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {docs.map((d) => {
+                    const processing = d.extraction_state !== 'done'
+                    return (
+                      <tr key={d.id} className="border-b border-stone-100 last:border-0 hover:bg-stone-50/50">
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center gap-2.5">
+                            <FileText className="h-4 w-4 shrink-0 text-stone-400" />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-stone-800" title={d.file_name}>
+                                {d.file_name}
+                              </p>
+                              <p className="text-xs text-stone-400">{formatDateTime(d.uploaded_at)}</p>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <Badge tone={d.doc_type === 'other' ? 'neutral' : 'blue'}>{docTypeLabel(d.doc_type)}</Badge>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        {processing ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600">
-                            <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Extracting…
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600">
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Done
-                            {d.cached && <span className="text-amber-500">· Reused from cache · instant</span>}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-stone-500">
-                        {d.field_count > 0 ? (
-                          <span className="tabular-nums">
-                            {d.field_count}
-                            <span className="text-stone-400"> fields</span>
-                          </span>
-                        ) : (
-                          <span className="text-xs text-stone-400">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Tooltip label="Not stored — re-upload from your device to view the original" side="top">
-                            <Button variant="ghost" size="icon" className="min-h-[44px] min-w-[44px] lg:min-h-9 lg:min-w-9" disabled aria-label="View">
-                              <Clock className="h-4 w-4" />
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <Badge tone={d.doc_type === 'other' ? 'neutral' : 'blue'}>{docTypeLabel(d.doc_type)}</Badge>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          {processing ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600">
+                              <RefreshCw className="h-3.5 w-3.5 animate-spin" /> Extracting…
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600">
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                              {d.cached && <span className="text-amber-500">· Reused from cache · instant</span>}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-stone-500">
+                          {d.field_count > 0 ? (
+                            <span className="tabular-nums">
+                              {d.field_count}
+                              <span className="text-stone-400"> fields</span>
+                            </span>
+                          ) : (
+                            <span className="text-xs text-stone-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Tooltip label="Not stored — re-upload from your device to view the original" side="top">
+                              <Button variant="ghost" size="icon" disabled aria-label="View">
+                                <Clock className="h-4 w-4" />
+                              </Button>
+                            </Tooltip>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="text-red-500 hover:bg-red-50"
+                              onClick={() => setDeleteTarget(d)}
+                              aria-label={`Delete ${d.file_name}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
                             </Button>
-                          </Tooltip>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="min-h-[44px] min-w-[44px] text-red-500 hover:bg-red-50 lg:min-h-9 lg:min-w-9"
-                            onClick={() => setDeleteTarget(d)}
-                            aria-label={`Delete ${d.file_name}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
 

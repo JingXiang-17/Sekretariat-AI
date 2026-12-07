@@ -210,59 +210,102 @@ export default function EventsPage() {
             <EmptyState title="No events match your search" description="Try a different search term or filter." />
           )
         ) : (
-          <div className="overflow-x-auto nice-scroll">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-stone-200 bg-stone-50/60 text-left text-xs text-stone-500">
-                  <th className="px-4 py-3 font-medium">Event</th>
-                  <th className="px-4 py-3 font-medium">Documents</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Updated</th>
-                  <th className="px-4 py-3 font-medium text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered?.map((e) => (
-                  <tr
-                    key={e.id}
-                    className="group cursor-pointer border-b border-stone-100 transition-colors last:border-0 hover:bg-amber-50/40"
-                    onClick={() => navigate(`/events/${e.id}/documents`)}
-                  >
-                    <td className="px-4 py-3.5">
+          <>
+            {/* Mobile: stacked cards */}
+            <div className="divide-y divide-stone-100 lg:hidden">
+              {filtered?.map((e) => (
+                <div
+                  key={e.id}
+                  className="cursor-pointer px-4 py-3.5 transition-colors active:bg-amber-50/60"
+                  onClick={() => navigate(`/events/${e.id}/documents`)}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
                       <p className="font-medium text-stone-800">{e.title}</p>
                       {e.venue && <p className="mt-0.5 text-xs text-stone-400">{e.venue}</p>}
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <span className="tabular-nums text-stone-600">{e.document_count}</span>
-                    </td>
-                    <td className="px-4 py-3.5">
-                      <StatusBadge status={e.status} label={e.status_label} />
-                    </td>
-                    <td className="px-4 py-3.5 text-stone-500">{formatDateTime(e.updated_at ?? e.created_at)}</td>
-                    <td className="px-4 py-3.5 text-right" onClick={(ev) => ev.stopPropagation()}>
-                      <div className="flex items-center justify-end gap-1 lg:opacity-0 lg:transition-opacity lg:group-hover:opacity-100 lg:focus-within:opacity-100">
-                        <Button variant="ghost" size="icon" className="min-h-[44px] min-w-[44px] lg:min-h-9 lg:min-w-9" onClick={() => openEdit(e)} aria-label={`Edit ${e.title}`}>
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="min-h-[44px] min-w-[44px] text-red-500 hover:bg-red-50 lg:min-h-9 lg:min-w-9"
-                          onClick={() => setDeleteTarget(e)}
-                          aria-label={`Delete ${e.title}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                        <Button variant="outline" size="sm" className="min-h-[44px] lg:min-h-8" onClick={() => navigate(`/events/${e.id}/documents`)}>
-                          Open <MoreHorizontal className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </td>
+                    </div>
+                    <StatusBadge status={e.status} label={e.status_label} />
+                  </div>
+                  <div className="mt-2 flex items-center gap-4 text-xs text-stone-500">
+                    <span className="tabular-nums">{e.document_count} document{e.document_count === 1 ? '' : 's'}</span>
+                    <span>{formatDateTime(e.updated_at ?? e.created_at)}</span>
+                  </div>
+                  <div className="mt-3 flex items-center gap-2" onClick={(ev) => ev.stopPropagation()}>
+                    <Button variant="outline" size="sm" className="min-h-[44px] flex-1" onClick={() => navigate(`/events/${e.id}/documents`)}>
+                      Open <MoreHorizontal className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button variant="ghost" size="icon" className="min-h-[44px] min-w-[44px] text-stone-500" onClick={() => openEdit(e)} aria-label={`Edit ${e.title}`}>
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="min-h-[44px] min-w-[44px] text-red-500 hover:bg-red-50"
+                      onClick={() => setDeleteTarget(e)}
+                      aria-label={`Delete ${e.title}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop: table (unchanged) */}
+            <div className="hidden overflow-x-auto nice-scroll lg:block">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-stone-200 bg-stone-50/60 text-left text-xs text-stone-500">
+                    <th className="px-4 py-3 font-medium">Event</th>
+                    <th className="px-4 py-3 font-medium">Documents</th>
+                    <th className="px-4 py-3 font-medium">Status</th>
+                    <th className="px-4 py-3 font-medium">Updated</th>
+                    <th className="px-4 py-3 font-medium text-right">Action</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {filtered?.map((e) => (
+                    <tr
+                      key={e.id}
+                      className="group cursor-pointer border-b border-stone-100 transition-colors last:border-0 hover:bg-amber-50/40"
+                      onClick={() => navigate(`/events/${e.id}/documents`)}
+                    >
+                      <td className="px-4 py-3.5">
+                        <p className="font-medium text-stone-800">{e.title}</p>
+                        {e.venue && <p className="mt-0.5 text-xs text-stone-400">{e.venue}</p>}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="tabular-nums text-stone-600">{e.document_count}</span>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <StatusBadge status={e.status} label={e.status_label} />
+                      </td>
+                      <td className="px-4 py-3.5 text-stone-500">{formatDateTime(e.updated_at ?? e.created_at)}</td>
+                      <td className="px-4 py-3.5 text-right" onClick={(ev) => ev.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                          <Button variant="ghost" size="icon" onClick={() => openEdit(e)} aria-label={`Edit ${e.title}`}>
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-red-500 hover:bg-red-50"
+                            onClick={() => setDeleteTarget(e)}
+                            aria-label={`Delete ${e.title}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                          <Button variant="outline" size="sm" onClick={() => navigate(`/events/${e.id}/documents`)}>
+                            Open <MoreHorizontal className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </Card>
 
