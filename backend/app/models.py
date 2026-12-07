@@ -67,3 +67,20 @@ class ExtractedField(Base):
     source_quote = Column(Text, default="")
     location = Column(String(255), default="")
     is_verified = Column(Boolean, default=False)
+
+
+class AuditFinding(Base):
+    """Person 2 (audit engine) owns this table. One row per rule evaluation
+    result; severity is PASSED | WARNING | CRITICAL_ERROR. Re-running the
+    audit deletes and recreates the event's findings (router_audit)."""
+    __tablename__ = "audit_findings"
+    id = Column(String(64), primary_key=True, default=new_uuid)
+    event_id = Column(String(64), index=True, nullable=False)
+    workspace_id = Column(String(64), index=True, nullable=False)
+    rule_code = Column(String(64), nullable=False)
+    severity = Column(String(16), nullable=False)
+    message = Column(Text, default="")
+    conflicting_values = Column(Text, default="null")  # JSON
+    evidence_snippets = Column(Text, default="null")   # JSON [{file_name, location, quoted_snippet}]
+    suggested_fix = Column(Text, default="")
+    created_at = Column(DateTime(timezone=True), default=utcnow)

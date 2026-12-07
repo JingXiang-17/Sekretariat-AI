@@ -1,0 +1,152 @@
+{
+  "version": "1.0",
+  "description": "Universiti Malaya / HEP (Hal Ehwal Pelajar) compliance checklist for club event paperwork. External config consumed by the deterministic audit engine (app/audit_engine.py); editing this file changes audit behaviour without code changes.",
+  "severities": {
+    "missing_mandatory_section": "CRITICAL_ERROR",
+    "missing_mandatory_field": "WARNING",
+    "missing_recommended_section": "WARNING"
+  },
+  "venue_aliases": {
+    "dewan tua": "DEWAN TUA (Dewan Tuanku Canselor)",
+    "dewan tuanku canselor": "DEWAN TUA (Dewan Tuanku Canselor)",
+    "dtc": "DEWAN TUA (Dewan Tuanku Canselor)",
+    "dewan kuliah a": "Dewan Kuliah A, Fakulti Sains Komputer",
+    "dka": "Dewan Kuliah A, Fakulti Sains Komputer",
+    "fakulti sains komputer": "Fakulti Sains Komputer (FCSK), UM",
+    "fcsk": "Fakulti Sains Komputer (FCSK), UM",
+    "pusat alam um": "Pusat Alami, Universiti Malaya",
+    "pusat alami": "Pusat Alami, Universiti Malaya",
+    "dewan sri sarjana": "Dewan Sri Sarjana, Universiti Malaya",
+    "kompleks kolej kediaman": "Kolej Kediaman (Residential College), UM",
+    "kolej kediaman": "Kolej Kediaman (Residential College), UM",
+    "dewan persidangan": "Dewan Persidangan, Universiti Malaya"
+  },
+  "doc_types": {
+    "kertas_kerja": {
+      "label": "Kertas Kerja Projek",
+      "mandatory_sections": [
+        {
+          "name": "Tujuan",
+          "aliases": ["tujuan", "tujuan program", "rasional", "purpose", "objektif",
+                      "objektif program", "matlamat", "latar belakang",
+                      "latar belakang program", "background", "introduction",
+                      "pengenalan", "keterangan program"]
+        },
+        {
+          "name": "Objektif",
+          "aliases": ["objektif", "objektif program", "objective", "objectives",
+                      "matlamat", "tujuan", "goals"]
+        },
+        {
+          "name": "Tarikh/Masa/Tempat",
+          "aliases": ["tarikh", "tarikh masa tempat", "tarikh program", "tarikh dan masa",
+                      "butiran program", "maklumat program", "maklumat asas",
+                      "date and venue", "tarikh masa", "tempat", "venue"]
+        },
+        {
+          "name": "Jawatankuasa Pelaksana/AJK",
+          "aliases": ["jawatankuasa pelaksana", "jawatankuasa", "ajk", "ajk pelaksana",
+                          "senarai ajk", "jawatankuasa pengelola", "committee",
+                          "organizing committee", "jawatankuasa pengurus"]
+        },
+        {
+          "name": "Tentatif",
+          "aliases": ["tentatif", "tentatif program", "atur cara", "aturcara",
+                      "jadual program", "schedule", "program flow", "tuntatif"]
+        },
+        {
+          "name": "Anggaran Belanjawan",
+          "aliases": ["anggaran belanjawan", "anggaran kos", "bajet", "bajet program",
+                          "budget", "belanjawan", "kos", "perbelanjaan"]
+        },
+        {
+          "name": "Penutup",
+          "aliases": ["penutup", "kesimpulan", "rumusan", "conclusion", "closing"]
+        }
+      ],
+      "recommended_sections": [
+        {
+          "name": "Latar Belakang",
+          "aliases": ["latar belakang", "latar belakang program", "background",
+                      "pengenalan", "introduction"]
+        },
+        {
+          "name": "Sumber Wang",
+          "aliases": ["sumber wang", "sumber kewangan", "sumber dana", "funding source"]
+        }
+      ],
+      "mandatory_fields": [
+        {"field_name": "event_name"},
+        {"field_name": "event_dates"},
+        {"field_name": "venue"},
+        {"field_name": "budget_items"},
+        {"field_name": "budget_total_proposed"},
+        {"field_name": "ajk_list"}
+      ]
+    },
+    "minit_mesyuarat": {
+      "label": "Minit Mesyuarat",
+      "mandatory_sections": [
+        {
+          "name": "Kehadiran",
+          "aliases": ["kehadiran", "senarai kehadiran", "attendance", "hadir"]
+        },
+        {
+          "name": "Agenda",
+          "aliases": ["agenda", "senarai agenda", "susunan agenda"]
+        },
+        {
+          "name": "Keputusan",
+          "aliases": ["keputusan", "keputusan mesyuarat", "decisions", "resolusi"]
+        },
+        {
+          "name": "Tindakan",
+          "aliases": ["tindakan", "tindakan susulan", "action items", "tindakan lanjutan",
+                          "perlantikan", "mesyuarat kali"]
+        }
+      ],
+      "recommended_sections": [
+        {
+          "name": "Pengesahan Minit",
+          "aliases": ["pengesahan minit", "pengesahan minit mesyuarat lepas",
+                          "confirmation of minutes"]
+        },
+        {
+          "name": "Perkara Lain",
+          "aliases": ["perkara lain", "perkara lain-lain", "any other business", "aob"]
+        }
+      ],
+      "mandatory_fields": [
+        {"field_name": "event_dates"},
+        {"field_name": "ajk_list"},
+        {"field_name": "decisions"}
+      ]
+    },
+    "budget_tracker": {
+      "label": "Budget Tracker / Penyata Belanjawan",
+      "mandatory_sections": [
+        {
+          "name": "Jumlah Belanjawan",
+          "aliases": ["jumlah", "jumlah belanjawan", "jumlah keseluruhan", "total",
+                          "grand total", "jumlah anggaran", "jumlah perbelanjaan"]
+        }
+      ],
+      "recommended_sections": [
+        {
+          "name": "Perincian",
+          "aliases": ["perincian", "perincian kos", "detail", "butiran kos",
+                          "senarai kos"]
+        }
+      ],
+      "mandatory_fields": [
+        {"field_name": "budget_items"},
+        {"field_name": "budget_total_actual"}
+      ]
+    }
+  },
+  "cross_document": {
+    "require_event_dates_match": true,
+    "require_venue_match": true,
+    "budget_parity_tiers": ["proposed", "approved", "actual"]
+  }
+}

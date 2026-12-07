@@ -12,6 +12,8 @@ from .errors import (
     catch_all_handler,
 )
 from .router_ingest import router as ingest_router
+from .router_audit import router as audit_router
+from .router_minit import router as minit_router
 
 logging.basicConfig(level=logging.INFO)
 
@@ -30,6 +32,8 @@ app.add_middleware(
 )
 
 app.include_router(ingest_router, prefix="/api")
+app.include_router(audit_router, prefix="/api")
+app.include_router(minit_router, prefix="/api")
 
 
 @contextlib.asynccontextmanager
