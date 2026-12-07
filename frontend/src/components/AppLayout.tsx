@@ -342,7 +342,7 @@ export function WorkflowStepper({ eventId, status }: { eventId: string; status: 
   }
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
       {stages.map((s, i) => {
         const active = s.key === current
         const content = (
@@ -368,7 +368,7 @@ export function WorkflowStepper({ eventId, status }: { eventId: string; status: 
         )
         return (
           <div key={s.key} className="flex items-center">
-            {i > 0 && <ChevronRight className="mx-0.5 h-3.5 w-3.5 text-stone-300" />}
+            {i > 0 && <ChevronRight className="mx-0.5 hidden h-3.5 w-3.5 text-stone-300 sm:block" />}
             {s.locked ? (
               <Tooltip label="Unlocks after verification">{content}</Tooltip>
             ) : (
