@@ -174,3 +174,33 @@ export function Spinner({ className }: { className?: string }) {
     />
   )
 }
+
+// ---------- Primary CTA (Kokonut-style shimmer + press detent) ----------
+
+export function PrimaryCTA({
+  className,
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button
+      className={cn(
+        'group relative inline-flex min-h-[44px] items-center justify-center gap-2 overflow-hidden',
+        'rounded-lg bg-amber-500 px-6 text-sm font-semibold text-stone-950 shadow-sm',
+        'transition-all duration-150 ease-out',
+        'hover:bg-amber-400 hover:shadow-md active:translate-y-px active:shadow-none',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/60 focus-visible:ring-offset-1',
+        'disabled:cursor-not-allowed disabled:bg-amber-200 disabled:text-amber-100/70 disabled:shadow-none disabled:active:translate-y-0',
+        className,
+      )}
+      {...props}
+    >
+      {/* shimmer sweep on hover */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-500 ease-out group-hover:translate-x-full"
+      />
+      {children}
+    </button>
+  )
+}

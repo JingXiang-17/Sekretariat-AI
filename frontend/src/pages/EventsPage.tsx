@@ -140,7 +140,7 @@ export default function EventsPage() {
             Manage your club's events and their document workflows.
           </p>
         </div>
-        <Button variant="gold" onClick={openCreate}>
+        <Button variant="default" onClick={openCreate}>
           <Plus className="h-4 w-4" /> New Event
         </Button>
       </div>
@@ -201,7 +201,7 @@ export default function EventsPage() {
               title="No events yet"
               description="Create your first event to start uploading documents, or try the pre-loaded sample event."
               action={
-                <Button variant="gold" onClick={openCreate}>
+                <Button variant="default" onClick={openCreate}>
                   <Plus className="h-4 w-4" /> Create your first event
                 </Button>
               }

@@ -147,7 +147,7 @@ export default function AuditPage() {
           description="Confirm the extracted fields first — the audit runs on verified data only (gate rule)."
           action={
             eventId && (
-              <Button variant="gold" onClick={() => navigate(`/events/${eventId}/verify`)}>
+              <Button variant="outline" onClick={() => navigate(`/events/${eventId}/verify`)}>
                 Go to Verify
               </Button>
             )

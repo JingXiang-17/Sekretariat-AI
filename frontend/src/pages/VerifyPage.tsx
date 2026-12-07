@@ -498,7 +498,7 @@ function FieldRow({
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center" onClick={(e) => e.stopPropagation()}>
           {f.dirty ? (
-            <Button variant="gold" size="sm" className="min-h-[44px] sm:min-h-8" onClick={onSave} disabled={f.saving}>
+            <Button variant="outline" size="sm" className="min-h-[44px] sm:min-h-8" onClick={onSave} disabled={f.saving}>
               {f.saving ? <Spinner className="h-3 w-3" /> : <Save className="h-3.5 w-3.5" />} Save
             </Button>
           ) : f.is_verified ? (

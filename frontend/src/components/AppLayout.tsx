@@ -1,20 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
   ChevronRight,
   FileText,
-  FolderOpen,
   HelpCircle,
   KeyRound,
-  LayoutDashboard,
   Menu,
+  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   PenLine,
   Pencil,
   ShieldCheck,
-  X,
 } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { SIDEBAR_KEY, useWorkspace } from '../context/WorkspaceContext'
@@ -43,9 +41,66 @@ interface SidebarProps {
   onNavigate?: () => void
 }
 
-function SidebarNav({ collapsed, onToggle, event, onNavigate }: SidebarProps) {
-  const navigate = useNavigate()
+function SidebarNav({
+  collapsed,
+  onToggle,
+  event,
+  onNavigate,
+  auditActive,
+  createActive,
+}: SidebarProps & { auditActive: boolean; createActive: boolean }) {
   const eid = event?.id
+
+  /** Top-level mode entries: bigger, with a subtitle, amber when active. */
+  const modeItem = (
+    to: string,
+    icon: React.ReactNode,
+    label: string,
+    subtitle: string,
+    active: boolean,
+  ) => {
+    const link = (
+      <NavLink
+        to={to}
+        onClick={() => onNavigate?.()}
+        className={({ isActive }) =>
+          cn(
+            'flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors min-h-[44px]',
+            collapsed && 'h-10 w-10 justify-center px-0 mx-auto',
+            collapsed
+              ? isActive || active
+                ? 'bg-amber-500 text-stone-950'
+                : 'text-stone-300 hover:bg-stone-800/60 hover:text-white'
+              : isActive || active
+                ? 'bg-amber-500/15 text-amber-300 ring-1 ring-inset ring-amber-500/40'
+                : 'text-stone-200 hover:bg-stone-800/60 hover:text-white',
+          )
+        }
+      >
+        {icon}
+        {!collapsed && (
+          <span className="min-w-0">
+            <span className="block truncate leading-tight">{label}</span>
+            <span
+              className={cn(
+                'block truncate text-[10.5px] leading-tight',
+                active ? 'text-amber-200/70' : 'text-stone-500',
+              )}
+            >
+              {subtitle}
+            </span>
+          </span>
+        )}
+      </NavLink>
+    )
+    if (collapsed)
+      return (
+        <Tooltip label={label} key={to} className="block">
+          {link}
+        </Tooltip>
+      )
+    return <div key={to}>{link}</div>
+  }
 
   const item = (
     to: string,
@@ -103,69 +158,43 @@ function SidebarNav({ collapsed, onToggle, event, onNavigate }: SidebarProps) {
         )}
       </div>
 
-      <nav className="flex-1 overflow-y-auto nice-scroll px-3 pb-4 space-y-6">
-        {/* GLOBAL */}
-        {!collapsed && <SectionLabel>Global</SectionLabel>}
-        {item('/events', <LayoutDashboard className="h-4 w-4 shrink-0" />, 'Events')}
+      <nav className="flex-1 overflow-y-auto nice-scroll px-3 pb-4 space-y-1.5">
+        {/* TWO TOP-LEVEL MODES */}
+        {modeItem('/audit', <ShieldCheck className="h-4 w-4 shrink-0" />, 'Audit & Semak', 'Upload, verify & audit compliance', auditActive)}
+        {modeItem('/create', <NotebookPen className="h-4 w-4 shrink-0" />, 'Jana Dokumen', 'Pick a template & download', createActive)}
 
-        {/* CURRENT EVENT */}
-        {!collapsed && <SectionLabel>Current Event</SectionLabel>}
-        {eid ? (
-          <>
+        {/* CURRENT EVENT (contextual, inside Audit mode) */}
+        {auditActive && eid && (
+          <div className="pt-3">
             {!collapsed && (
-              <div className="mx-3 mb-2 rounded-lg border border-stone-700/70 bg-stone-800/50 p-3">
-                <div className="flex items-center gap-2">
-                  <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                  <p className="truncate text-xs font-medium text-stone-100" title={event!.title}>
-                    {event!.title}
-                  </p>
-                </div>
-                <button
-                  onClick={() => {
-                    navigate('/events')
-                    onNavigate?.()
-                  }}
-                  className="mt-1.5 flex items-center gap-1 text-[10.5px] text-stone-400 hover:text-amber-300"
-                >
-                  <X className="h-3 w-3" /> Switch event
-                </button>
-              </div>
-            )}
-            {collapsed && (
-              <div className="mx-auto my-1 h-px w-8 bg-stone-700" aria-hidden />
+              <SectionLabel>Current Event</SectionLabel>
             )}
             {item(`/events/${eid}/documents`, <FileText className="h-4 w-4 shrink-0" />, 'Documents')}
             {item(`/events/${eid}/verify`, <Pencil className="h-4 w-4 shrink-0" />, 'Verify')}
-            {item(`/events/${eid}/audit`, <ShieldCheck className="h-4 w-4 shrink-0" />, 'Audit', {
+            {item(`/events/${eid}/audit`, <ShieldCheck className="h-4 w-4 shrink-0" />, 'Audit Report', {
               disabled: !auditUnlocked(event!.status),
             })}
-            {!collapsed ? (
-              <div className={cn('pl-3 space-y-0.5', !auditUnlocked(event!.status) && 'opacity-40')}>
-                <p className="px-3 pt-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-stone-500">
-                  Generate
-                </p>
+            {!collapsed && (
+              <div className="pl-3 pt-1">
                 {item(`/events/${eid}/generate/minit`, <PenLine className="h-3.5 w-3.5 shrink-0" />, 'Minit Mesyuarat', { sub: true })}
-                {item(`/events/${eid}/generate/paperwork`, <FileText className="h-3.5 w-3.5 shrink-0" />, 'Paperwork', { sub: true, disabled: !auditUnlocked(event!.status) })}
+                <p className="mt-1 px-3 text-[10.5px] leading-snug text-stone-500">
+                  Need a blank template instead? Use <span className="text-amber-300">Jana Dokumen</span>.
+                </p>
               </div>
-            ) : (
-              item(`/events/${eid}/generate/minit`, <PenLine className="h-4 w-4 shrink-0" />, 'Generate — Minit Mesyuarat')
             )}
-          </>
-        ) : (
-          <div className={cn('rounded-lg border border-dashed border-stone-700 text-xs text-stone-500', collapsed ? 'mx-1 p-2' : 'm-1 p-3')}>
-            {!collapsed && 'Open an event to see its workflow.'}
+            {collapsed && item(`/events/${eid}/generate/minit`, <PenLine className="h-4 w-4 shrink-0" />, 'Generate — Minit')}
           </div>
         )}
       </nav>
 
-      {/* BOTTOM */}
+      {/* BOTTOM — lightweight utility links */}
       <div className="border-t border-stone-800 px-3 py-3 space-y-1">
         {item(
           '/recovery',
           <KeyRound className="h-4 w-4 shrink-0" />,
           'Recovery Code',
         )}
-        {item('/help', <HelpCircle className="h-4 w-4 shrink-0" />, 'Help & Templates')}
+        {item('/help', <HelpCircle className="h-4 w-4 shrink-0" />, 'Templates & Help')}
       </div>
 
       {/* Collapse toggle */}
@@ -214,6 +243,10 @@ export function AppLayout() {
     const m = pathname.match(/^\/events\/([^/]+)/)
     return m?.[1] ?? null
   }, [pathname])
+
+  // Active top-level mode: Create is standalone; everything else is Audit.
+  const createActive = pathname.startsWith('/create')
+  const auditActive = !createActive
 
   const toggle = useCallback(() => {
     setCollapsed((c) => {
@@ -277,7 +310,7 @@ export function AppLayout() {
         animate={{ width: collapsed ? 72 : 260 }}
         transition={{ duration: 0.2, ease: 'easeInOut' }}
       >
-        <SidebarNav collapsed={collapsed} onToggle={toggle} event={event} />
+        <SidebarNav collapsed={collapsed} onToggle={toggle} event={event} auditActive={auditActive} createActive={createActive} />
       </motion.aside>
 
       {/* Mobile top bar + drawer */}
@@ -305,6 +338,8 @@ export function AppLayout() {
           onToggle={() => setMobileOpen(false)}
           event={event}
           onNavigate={() => setMobileOpen(false)}
+          auditActive={auditActive}
+          createActive={createActive}
         />
       </Sheet>
     </div>

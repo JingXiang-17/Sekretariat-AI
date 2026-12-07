@@ -2,6 +2,8 @@ import { Route, Routes } from 'react-router-dom'
 import { WorkspaceProvider } from './context/WorkspaceContext'
 import { AppLayout } from './components/AppLayout'
 import EventsPage from './pages/EventsPage'
+import AuditHomePage from './pages/AuditHomePage'
+import CreatePage from './pages/CreatePage'
 import DocumentsPage from './pages/DocumentsPage'
 import VerifyPage from './pages/VerifyPage'
 import AuditPage from './pages/AuditPage'
@@ -15,7 +17,9 @@ export default function App() {
     <WorkspaceProvider>
       <Routes>
         <Route element={<AppLayout />}>
-          <Route path="/" element={<EventsPage />} />
+          <Route path="/" element={<AuditHomePage />} />
+          <Route path="/audit" element={<AuditHomePage />} />
+          <Route path="/create" element={<CreatePage />} />
           <Route path="/events" element={<EventsPage />} />
           <Route path="/events/:eventId/documents" element={<DocumentsPage />} />
           <Route path="/events/:eventId/verify" element={<VerifyPage />} />
@@ -23,7 +27,7 @@ export default function App() {
           <Route path="/events/:eventId/generate/:kind" element={<GeneratePage />} />
           <Route path="/recovery" element={<RecoveryPage />} />
           <Route path="/help" element={<HelpPage />} />
-          <Route path="*" element={<EventsPage />} />
+          <Route path="*" element={<AuditHomePage />} />
         </Route>
       </Routes>
       <WelcomeDialog />

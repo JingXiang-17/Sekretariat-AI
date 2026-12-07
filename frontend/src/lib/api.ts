@@ -277,3 +277,14 @@ export async function generateMinit(
   })
   await unwrapBlob(resp, 'minit_mesyuarat.docx')
 }
+
+export async function generatePaperwork(
+  workspaceId: string,
+  eventId: string,
+): Promise<void> {
+  const resp = await fetch(`${BASE}/api/events/${eventId}/generate-paperwork`, {
+    method: 'POST',
+    headers: headers(workspaceId),
+  })
+  await unwrapBlob(resp, 'kertas_kerja.docx')
+}

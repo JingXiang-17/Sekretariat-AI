@@ -63,7 +63,7 @@ export default function GeneratePage() {
           description="Confirm the extracted fields first — generated documents use verified data."
           action={
             eventId && (
-              <Button variant="gold" onClick={() => navigate(`/events/${eventId}/verify`)}>
+              <Button variant="outline" onClick={() => navigate(`/events/${eventId}/verify`)}>
                 Go to Verify
               </Button>
             )
@@ -159,7 +159,7 @@ export default function GeneratePage() {
                 Metadata you fill here overrides anything parsed from the notes.
               </p>
               <Button
-                variant="gold"
+                variant="outline"
                 size="lg"
                 className="min-h-[44px] shrink-0"
                 disabled={generating || notes.trim().length < 20}
@@ -264,7 +264,7 @@ export default function GeneratePage() {
               action items.
             </p>
             <Button
-              variant="gold"
+              variant="outline"
               className="mt-4"
               onClick={() => eventId && navigate(`/events/${eventId}/generate/minit`)}
             >
