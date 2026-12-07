@@ -24,6 +24,7 @@ class Settings(BaseSettings):
 
     # CORS
     frontend_origin: str = "http://localhost:5173"
+    allowed_origins: str = ""  # comma-separated extra origins
 
     @property
     def max_upload_bytes(self) -> int:

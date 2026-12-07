@@ -25,11 +25,20 @@ app = FastAPI(title="Sekretariat AI API", version="0.1.0")
 app.add_exception_handler(AppError, app_error_handler)
 app.add_exception_handler(Exception, catch_all_handler)
 
-_origins = {get_settings().frontend_origin, "http://localhost:5173", "http://localhost:5174", "http://localhost:3000"}
+_settings = get_settings()
+_origins = {
+    _settings.frontend_origin,
+    "https://sekretariat-ai.vercel.app",
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://localhost:3000",
+    *(o.strip() for o in _settings.allowed_origins.split(",") if o.strip()),
+}
 app.add_middleware(
     __import__("fastapi.middleware.cors", fromlist=["CORSMiddleware"]).CORSMiddleware,
     allow_origins=list(_origins),
-    allow_credentials=False,
+    allow_origin_regex=r"https://.*\.vercel\.app",
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
