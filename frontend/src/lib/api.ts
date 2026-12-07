@@ -294,6 +294,9 @@ export interface FixSuggestion {
   current: string
   suggested: string
   reason: string
+  document_id?: string
+  location?: string | null
+  source_quote?: string | null
 }
 
 export async function fetchFixSuggestions(
@@ -303,6 +306,33 @@ export async function fetchFixSuggestions(
   return unwrap(
     await fetch(`${BASE}/api/events/${eventId}/fix-suggestions`, {
       method: 'POST',
+      headers: headers(workspaceId),
+    }),
+  )
+}
+
+export interface DocContentChunk {
+  id: string
+  location: string
+  kind: string
+  text: string
+}
+
+export interface DocumentContent {
+  document_id: string
+  file_name: string
+  doc_type: string
+  content_chunks: DocContentChunk[]
+  fields: ExtractedFieldItem[]
+}
+
+export async function getDocumentContent(
+  workspaceId: string,
+  eventId: string,
+  documentId: string,
+): Promise<DocumentContent> {
+  return unwrap(
+    await fetch(`${BASE}/api/events/${eventId}/documents/${documentId}/content`, {
       headers: headers(workspaceId),
     }),
   )

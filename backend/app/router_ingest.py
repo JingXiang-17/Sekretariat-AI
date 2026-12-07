@@ -178,7 +178,12 @@ async def upload_documents(
                      "normalised": _jsonable(f.normalised), "chunk_id": f.chunk_id,
                      "location": f.location, "quoted_snippet": f.quoted_snippet,
                      "warning": f.warning} for f in result.fields
-                ], "present_sections": _merged_present_sections(parser_headings, result)},
+                ], "present_sections": _merged_present_sections(parser_headings, result),
+                 # compacted chunk rows so the doc can be rendered in the UI
+                 "content_chunks": [
+                     {"id": c.id, "location": c.location, "kind": c.kind, "text": c.text}
+                     for c in chunks
+                 ]},
                 default=str,
             ),
         )

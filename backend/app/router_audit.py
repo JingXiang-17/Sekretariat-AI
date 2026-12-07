@@ -67,6 +67,15 @@ async def _load_event_data(session: AsyncSession, workspace_id: str, event_id: s
     return documents, fields
 
 
+def _field_payload_json(field_value: str | None) -> dict:
+    """field_value is a JSON string {"raw","normalised"} (or plain text)."""
+    try:
+        value = json.loads(field_value or "null")
+    except (TypeError, json.JSONDecodeError):
+        return {}
+    return value if isinstance(value, dict) else {"raw": value}
+
+
 def _finding_to_json(row: AuditFinding) -> dict:
     import json
     return {
@@ -221,30 +230,35 @@ async def fix_suggestions(
         )
     )).scalars().all()
 
-    # Fields implicated by warning findings (mandatory/critical handled manually)
+    # Fields that AI may suggest edits for. Critical values (totals, dates,
+    # venue, budget lines, event name) are excluded — manual review only (PRD F2).
+    # NOTE: fields are already is_verified=True here (the audit gate requires
+    # VERIFIED), so that flag must NOT filter candidates.
     critical_fields = {"budget_total_proposed", "budget_total_approved",
                        "budget_total_actual", "event_dates", "venue",
                        "budget_items", "event_name"}
-    implicated: dict[str, list] = {}
-    for f in findings:
-        for ev in json.loads(f.evidence_snippets or "null") or []:
-            name = (ev.get("quoted_snippet") or "").split(" | ")[0][:40]
-            implicated[f.rule_code] = implicated.get(f.rule_code, [])
-            implicated[f.rule_code].append(ev.get("file_name"))
 
-    editable = [r for r in fields
-                if r["field_name"] not in critical_fields
-                and not r.get("is_verified", False)
-                and r.get("field_value")]
+    def _raw_of(row: dict) -> str | None:
+        payload = _field_payload_json(row.get("field_value"))
+        raw = payload.get("raw") if isinstance(payload, dict) else None
+        return str(raw).strip() or None if raw is not None else None
+
+    editable = [
+        {"field_name": r["field_name"], "raw": _raw_of(r),
+         "document_id": r["document_id"], "location": r.get("location"),
+         "source_quote": (r.get("source_quote") or "")[:200]}
+        for r in fields
+        if r["field_name"] not in critical_fields and _raw_of(r)
+    ]
 
     if not editable:
         return {"suggestions": []}
 
     import json as _json
     compact_fields = [
-        {"field_id_hint": f"{r['field_name']}", "field_name": r["field_name"],
-         "raw": (r["field_value"] or "")[:200]}
-        for r in editable[:30]
+        {"field_name": e["field_name"], "raw": (e["raw"] or "")[:200],
+         "location": e["location"] or "", "source_quote": e["source_quote"]}
+        for e in editable[:30]
     ]
     warning_msgs = [f.message for f in findings][:10]
 
@@ -290,12 +304,22 @@ async def fix_suggestions(
         release_llm_slot()
 
     # Only suggest edits for fields that actually exist, never for critical ones
-    known = {r["field_name"] for r in editable}
-    suggestions = [
-        s for s in data.get("suggestions", [])
-        if isinstance(s, dict)
-        and s.get("field_name") in known
-        and s.get("suggested")
-        and s.get("field_name") not in critical_fields
-    ]
+    known = {e["field_name"]: e for e in editable}
+    suggestions = []
+    for sug in data.get("suggestions", []):
+        if not isinstance(sug, dict):
+            continue
+        name = sug.get("field_name")
+        if name not in known or not sug.get("suggested") or name in critical_fields:
+            continue
+        e = known[name]
+        suggestions.append({
+            "field_name": name,
+            "current": str(sug.get("current") or e["raw"]),
+            "suggested": str(sug["suggested"]),
+            "reason": str(sug.get("reason") or ""),
+            "document_id": e["document_id"],
+            "location": e["location"],
+            "source_quote": e["source_quote"],
+        })
     return {"suggestions": suggestions}

@@ -197,6 +197,48 @@ async def list_documents(
     return {"documents": out}
 
 
+@router.get("/events/{event_id}/documents/{document_id}/content")
+async def get_document_content(
+    event_id: str,
+    document_id: str,
+    workspace_id: str = Depends(get_workspace_id),
+    session: AsyncSession = Depends(get_session),
+):
+    """Rendered text of one document: the compacted chunk rows captured at
+    upload (files themselves are never stored). Extracted-field rows are
+    returned with their locations so the UI can highlight where values came
+    from and where a suggested fix lands."""
+    await _get_event(session, workspace_id, event_id)
+    doc = await session.get(Document, document_id)
+    if doc is None or doc.event_id != event_id or doc.workspace_id != workspace_id:
+        raise NotFoundError("Document not found.")
+    try:
+        stored = json.loads(doc.raw_llm_output or "{}")
+    except (json.JSONDecodeError, TypeError):
+        stored = {}
+    rows = (await session.execute(
+        select(ExtractedField).where(ExtractedField.document_id == document_id)
+    )).scalars().all()
+    fields = [
+        {
+            "id": r.id,
+            "field_name": r.field_name,
+            "field_value": json.loads(r.field_value or "null"),
+            "source_quote": r.source_quote,
+            "location": r.location,
+            "is_verified": r.is_verified,
+        }
+        for r in rows
+    ]
+    return {
+        "document_id": document_id,
+        "file_name": doc.file_name,
+        "doc_type": doc.doc_type,
+        "content_chunks": stored.get("content_chunks", []),
+        "fields": fields,
+    }
+
+
 @router.delete("/events/{event_id}/documents/{document_id}")
 async def delete_document(
     event_id: str,
