@@ -37,6 +37,20 @@ class BudgetItem(BaseModel):
     chunk_id: str | None = None
 
 
+class BudgetSectionItem(BaseModel):
+    description: str | None = None
+    # final resolved amount only (see prompt rules) — plain text like "RM160"
+    line_total: str | None = None
+    chunk_id: str | None = None
+
+
+class BudgetSection(BaseModel):
+    section_name: str | None = None
+    items: list[BudgetSectionItem] = []
+    declared_total: str | None = None   # e.g. "Jumlah : RM 500.00"
+    chunk_id: str | None = None         # chunk holding the section heading/total
+
+
 class AjkMember(BaseModel):
     name: str | None = None
     matric_no: str | None = None
@@ -129,6 +143,10 @@ SYSTEM_EXTRACT = """You extract structured data from Malaysian club documents (K
    "venue": {"value": "...", "chunk_id": "cN"} | null,
    "approval_status": {"value": "...", "chunk_id": "cN"} | null,
    "budget_items": [{"item": "...", "proposed_rm": "...", "approved_rm": null, "actual_rm": null, "chunk_id": "cN"}],
+   "budget_sections": [{"section_name": "Sumber Kewangan | Anggaran Perbelanjaan | ...",
+                          "items": [{"description": "...", "line_total": "RM160", "chunk_id": "cN"}],
+                          "declared_total": "Jumlah : RM 500.00" | null,
+                          "chunk_id": "cN"}],
    "budget_total_proposed": {"value": "...", "chunk_id": "cN"} | null,
    "budget_total_approved": {"value": "...", "chunk_id": "cN"} | null,
    "budget_total_actual": {"value": "...", "chunk_id": "cN"} | null,
@@ -137,7 +155,20 @@ SYSTEM_EXTRACT = """You extract structured data from Malaysian club documents (K
    "decisions": [{"value": "...", "chunk_id": "cN"}],
    "action_items": [{"task": "...", "pic": "...", "deadline": "...", "chunk_id": "cN"}]
  },
- "section_headings": [{"value": "...", "chunk_id": "cN"}]}"""
+ "section_headings": [{"value": "...", "chunk_id": "cN"}]}
+
+BUDGET SECTIONS (Sumber Kewangan / Anggaran Perbelanjaan):
+- Extract each budget section separately into budget_sections. Do NOT merge them.
+- For every line item, line_total MUST be the FINAL RESOLVED AMOUNT written in the
+  document, not a unit price and not a computed value:
+  * "Pingat : RM 8 X 20 = RM160"        -> line_total "RM160"
+  * "Sewaan Catur RM 10 x 30 set catur = RM300" -> line_total "RM300"
+  * "Yuran Arbiter RM RM 40" (typo, no formula) -> line_total "RM RM 40"
+- Copy the amount text exactly as written (including double "RM RM" typos or
+  missing spaces like "RM160"); downstream parsing handles those.
+- declared_total is the section's own total line (e.g. "Jumlah : RM 500.00"),
+  or null when the section states none. NEVER calculate a total yourself.
+- Do NOT decide whether items sum to the total — that check happens elsewhere."""
 
 
 SYSTEM_CLASSIFY = """Classify the document type from the excerpt. Respond with JSON only:
@@ -306,6 +337,44 @@ def build_extraction_result(data: dict, chunks: list[Chunk]) -> ExtractionResult
             result.fields.append(VerifiedField("budget_items", json.dumps(got, default=str),
                                                got, got["chunk_id"], got["location"],
                                                got["quoted_snippet"]))
+
+    for section in f.get("budget_sections") or []:
+        if not isinstance(section, dict):
+            continue
+        sec_name = section.get("section_name")
+        items = []
+        for item in section.get("items") or []:
+            if not isinstance(item, dict):
+                continue
+            got = _verify_list_item(
+                "budget_sections", item, chunks_by_id, result,
+                amount_keys=("line_total",), window_text=window_text,
+            )
+            if got:
+                items.append({
+                    "description": got.get("description"),
+                    "line_total": got.get("line_total"),
+                })
+        declared = None
+        if section.get("declared_total"):
+            got_total = _verify_list_item(
+                "budget_sections", {"value": section["declared_total"],
+                                    "chunk_id": section.get("chunk_id")},
+                chunks_by_id, result, window_text=window_text,
+            )
+            if got_total:
+                declared = got_total.get("value", {}).get("raw")
+        if items or declared:
+            payload = {"section_name": sec_name, "items": items,
+                       "declared_total": declared}
+            # provenance chunk for the section (heading / total location)
+            cid = section.get("chunk_id")
+            chunk = chunks_by_id.get(cid or "")
+            result.fields.append(VerifiedField(
+                "budget_sections", json.dumps(payload, default=str), payload,
+                cid, chunk.location if chunk else None,
+                (chunk.text[:300] if chunk else (items[0].get("line_total") or {}).get("raw") if items else None),
+            ))
 
     for list_name in ("pics", "decisions"):
         for item in f.get(list_name) or []:

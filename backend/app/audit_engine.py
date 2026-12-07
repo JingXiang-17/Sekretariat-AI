@@ -126,6 +126,49 @@ class _Doc:
         return [r for r in self.rows if r.get("field_name") == field_name]
 
 
+BUDGET_SUM_TOLERANCE = Decimal("0.01")
+
+
+def _doc_budget_sections(doc: _Doc) -> list:
+    """Parsed budget_sections rows: [{section_name, items: [{description,
+    line_total}], declared_total}] with line_total as raw text (e.g. "RM160",
+    "RM RM 40") that _amount resolves to Decimal."""
+    sections = []
+    for row in doc.rows_for("budget_sections"):
+        payload = _field_payload(row)
+        section = None
+        for candidate in (payload.get("normalised"), payload.get("raw")):
+            if isinstance(candidate, dict):
+                section = candidate
+                break
+            if isinstance(candidate, str) and candidate.strip().startswith("{"):
+                try:
+                    section = json.loads(candidate)
+                except json.JSONDecodeError:
+                    section = None
+                if section:
+                    break
+        if not isinstance(section, dict):
+            continue
+        items = []
+        for it in section.get("items") or []:
+            if isinstance(it, dict):
+                items.append({
+                    "description": it.get("description"),
+                    "line_total": _amount(it.get("line_total")),
+                    "row": row,
+                })
+        declared = _amount(section.get("declared_total")) if section.get("declared_total") else None
+        sections.append({
+            "section_name": section.get("section_name") or "Budget",
+            "items": [i for i in items if i["line_total"] is not None],
+            "skipped_items": [i for i in items if i["line_total"] is None],
+            "declared_total": declared,
+            "row": row,
+        })
+    return sections
+
+
 def _budget_item_tier_amount(row: dict, tier: str) -> Decimal | None:
     """A budget_items row's value is one item: {"item": ..., "proposed_rm":
     {"raw","normalised"}, ...} stored as a JSON string in raw or as a dict in
@@ -281,12 +324,68 @@ def _section_found(aliases: list, present_sections: list) -> bool:
 # ---------- rule implementations ----------
 
 def _check_budget_intra(doc: _Doc, out: list) -> None:
+    # Preferred source: LLM-extracted budget sections (Sumber Kewangan /
+    # Anggaran Perbelanjaan), each with its own declared_total. All arithmetic
+    # is Decimal in Python; the LLM never computes sums (skill rule: no LLM math).
+    sections = _doc_budget_sections(doc)
+    if sections:
+        _check_budget_sections(doc, sections, out)
+        return
+    # Legacy fallback: tier-based budget_items + budget_total_* rows.
     item_rows = doc.rows_for("budget_items")
     any_budget = bool(item_rows) or any(
         _declared_total(doc, t) is not None for t in TIERS
     )
     if not any_budget:
         return
+    _check_budget_tiers(doc, item_rows, out)
+
+
+def _check_budget_sections(doc: _Doc, sections: list, out: list) -> None:
+    for sec in sections:
+        name = sec["section_name"]
+        amounts = [i["line_total"] for i in sec["items"]]
+        declared = sec["declared_total"]
+        if not amounts and declared is None:
+            continue
+        evidence = [ _evidence(doc.file_name, i["row"]) for i in sec["items"] ]
+        if sec["skipped_items"]:
+            evidence += [ _evidence(doc.file_name, i["row"]) for i in sec["skipped_items"] ]
+        if declared is not None and amounts:
+            # computed strictly in Python (Decimal), rounded to 2dp
+            computed = sum(amounts, Decimal("0.00")).quantize(Decimal("0.01"))
+            if abs(computed - declared) > BUDGET_SUM_TOLERANCE:
+                out.append(Finding(
+                    "BUDGET_SUM_MISMATCH", CRITICAL_ERROR,
+                    f"{doc.file_name} ({name}): sum of line items "
+                    f"(RM {computed}) does not match the declared total "
+                    f"(RM {declared}).",
+                    {"computed_total": str(computed), "declared_total": str(declared),
+                     "section_name": name},
+                    evidence,
+                    f"Correct the declared total in {name} to RM {computed} or fix "
+                    f"the line items in {doc.file_name}.",
+                ))
+            else:
+                out.append(Finding(
+                    "BUDGET_SUM_OK", PASSED,
+                    f"{doc.file_name} ({name}): line items sum to the declared "
+                    f"total (RM {declared}).",
+                    {"total": str(declared), "section_name": name},
+                    evidence,
+                ))
+        elif declared is None and amounts:
+            out.append(Finding(
+                "BUDGET_TOTAL_MISSING", WARNING,
+                f"{doc.file_name} ({name}): line items are listed but the section "
+                f"states no declared total.",
+                {"line_item_count": len(amounts), "section_name": name},
+                evidence,
+                f"State the section total in {name} so the sum can be verified.",
+            ))
+
+
+def _check_budget_tiers(doc: _Doc, item_rows: list, out: list) -> None:
     for tier in TIERS:
         declared = _declared_total(doc, tier)
         amounts = [a for a in (_budget_item_tier_amount(r, tier) for r in item_rows) if a is not None]

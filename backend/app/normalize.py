@@ -35,12 +35,18 @@ class Normalised:
 
 
 def normalize_amount(raw: str | None) -> Normalised:
-    """Accept 'RM 1,250.00', 'RM1250', '1,250'. Decimal, 2dp. None + warning if unparseable."""
+    """Accept 'RM 1,250.00', 'RM1250', '1,250', and labelled totals like
+    'Jumlah : RM 500.00' (the trailing money figure is used). Decimal, 2dp.
+    None + warning if unparseable."""
     if raw is None or not str(raw).strip():
         return Normalised(None, raw or "", None)
     text = str(raw).strip()
-    cleaned = re.sub(r"(?i)rm", "", text)
-    cleaned = cleaned.replace(",", "").replace(" ", "")
+    # A label may precede the amount ('Jumlah : RM 500.00', 'Bajet-RM300') and
+    # formulas may trail it ('RM 8 X 20 = RM160'): take the last money-like
+    # number, treating any fraction as part of it ('250.005' stays one token).
+    m = re.findall(r"\d[\d,]*(?:\.\d+)?", text)
+    cleaned = m[-1] if m else text
+    cleaned = cleaned.replace(",", "")
     try:
         value = Decimal(cleaned).quantize(Decimal("0.01"))
         return Normalised(value, text)
