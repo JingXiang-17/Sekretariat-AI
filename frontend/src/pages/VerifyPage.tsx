@@ -255,7 +255,7 @@ export default function VerifyPage() {
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0
 
   return (
-    <div className="mx-auto max-w-[1400px] px-6 py-8">
+    <div className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6">
       {/* Header */}
       <nav className="flex items-center gap-1.5 text-xs text-stone-400" aria-label="Breadcrumb">
         <Link to="/events" className="hover:text-stone-600">Events</Link>

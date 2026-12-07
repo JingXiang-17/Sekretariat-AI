@@ -294,7 +294,7 @@ export function AppLayout() {
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 overflow-y-auto nice-scroll">
+        <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto nice-scroll">
           <Outlet />
         </main>
       </div>
