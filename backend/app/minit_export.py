@@ -78,7 +78,7 @@ def render_minit_docx(minit: dict) -> bytes:
 
 
 def _render_with_docxtpl(data: dict) -> bytes:
-    from docxtpl import DocxTemplate
+    from docform import DocxTemplate
 
     tpl = DocxTemplate(str(MINIT_TEMPLATE))
     context = {
